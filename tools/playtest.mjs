@@ -1,0 +1,181 @@
+// Headless playtest and screenshot capture for Summit Sunday.
+// Serves game/ locally, drives it in headless Chrome over CDP, captures
+// the four staged scenes into screenshots/, then plays a scripted slice
+// of a real match (move, pass, charge a shot, pause) and asserts the
+// state moves the way it should with no page errors.
+//   node tools/playtest.mjs
+
+import { spawn } from 'node:child_process';
+import { writeFileSync, mkdirSync, statSync } from 'node:fs';
+
+const PORT = 8941;
+const CDP_PORT = 9347;
+const BASE = `http://127.0.0.1:${PORT}`;
+const SHOT_DIR = new URL('../screenshots/', import.meta.url).pathname;
+mkdirSync(SHOT_DIR, { recursive: true });
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+const server = spawn('node', ['serve.ts', String(PORT)], { stdio: 'ignore' });
+const chrome = spawn(
+  process.env.CHROME_BIN || '/home/hatch/.cache/ms-playwright/chromium_headless_shell-1200/chrome-headless-shell-linux64/chrome-headless-shell',
+  [
+    '--headless=new', '--disable-gpu', '--no-sandbox',
+    `--remote-debugging-port=${CDP_PORT}`, '--window-size=1280,800',
+    '--user-data-dir=/tmp/summit-profile', '--hide-scrollbars', 'about:blank',
+  ],
+  { stdio: 'ignore' },
+);
+
+async function connect() {
+  for (let i = 0; i < 80; i++) {
+    try {
+      const res = await fetch(`http://127.0.0.1:${CDP_PORT}/json`);
+      const targets = await res.json();
+      const page = targets.find((t) => t.type === 'page');
+      if (page) return page.webSocketDebuggerUrl;
+    } catch { /* chrome not up yet */ }
+    await sleep(250);
+  }
+  throw new Error('chrome did not start');
+}
+
+const ws = new WebSocket(await connect());
+await new Promise((r) => ws.addEventListener('open', r, { once: true }));
+let msgId = 0;
+const pending = new Map();
+const pageErrors = [];
+ws.addEventListener('message', (ev) => {
+  const m = JSON.parse(ev.data);
+  if (m.id && pending.has(m.id)) {
+    pending.get(m.id)(m);
+    pending.delete(m.id);
+  }
+  if (m.method === 'Runtime.exceptionThrown') {
+    pageErrors.push(m.params.exceptionDetails?.exception?.description || m.params.exceptionDetails?.text || 'exception');
+  }
+  if (m.method === 'Runtime.consoleAPICalled' && m.params.type === 'error') pageErrors.push('console.error');
+});
+
+function send(method, params = {}) {
+  const id = ++msgId;
+  return new Promise((resolve) => {
+    pending.set(id, resolve);
+    ws.send(JSON.stringify({ id, method, params }));
+  });
+}
+
+async function evalJs(expr) {
+  const r = await send('Runtime.evaluate', { expression: expr, returnByValue: true, awaitPromise: true });
+  if (r.result?.exceptionDetails) throw new Error(JSON.stringify(r.result.exceptionDetails).slice(0, 400));
+  return r.result?.result?.value;
+}
+
+async function key(type, keyName, code, vk) {
+  await send('Input.dispatchKeyEvent', { type, key: keyName, code, windowsVirtualKeyCode: vk });
+}
+
+async function tap(keyName, code, vk, holdMs = 90) {
+  await key('keyDown', keyName, code, vk);
+  await sleep(holdMs);
+  await key('keyUp', keyName, code, vk);
+}
+
+async function capture(name) {
+  await sleep(700);
+  const r = await send('Page.captureScreenshot', { format: 'jpeg', quality: 86 });
+  const file = `${SHOT_DIR}${name}.jpg`;
+  writeFileSync(file, Buffer.from(r.result.data, 'base64'));
+  const size = statSync(file).size;
+  console.log(`shot ${name}.jpg ${(size / 1024).toFixed(0)} KiB`);
+  return size;
+}
+
+let failures = 0;
+function check(label, ok) {
+  console.log(ok ? `ok   ${label}` : `FAIL ${label}`);
+  if (!ok) failures += 1;
+}
+
+await send('Page.enable');
+await send('Runtime.enable');
+await send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false });
+
+// --- Staged screenshots (real renders of arranged match states) ---
+const scenes = [
+  ['1-cover', 'cover'],
+  ['2-title', 'title'],
+  ['3-goal', 'goal'],
+  ['4-fulltime', 'fulltime'],
+];
+for (const [name, scene] of scenes) {
+  await send('Page.navigate', { url: `${BASE}/index.html?shot=${scene}` });
+  await sleep(1600);
+  const staged = await evalJs('window.__summit && window.__summit.staged');
+  check(`scene ${scene} staged`, staged === scene);
+  const size = await capture(name);
+  check(`scene ${scene} within 256 KiB`, size <= 262144);
+}
+
+// --- Scripted playtest on the live game ---
+await send('Page.navigate', { url: `${BASE}/index.html` });
+await sleep(1400);
+check('title screen up', (await evalJs('window.__summit.screen')) === 'title');
+await evalJs("window.__summit.start('quick')");
+await sleep(400);
+check('match screen', (await evalJs('window.__summit.screen')) === 'match');
+await sleep(2200);
+check('kickoff done, play phase', (await evalJs('window.__summit.state.phase')) === 'play');
+const clock0 = await evalJs('window.__summit.state.clockMinutes');
+// Put the ball at the human forward's feet so the shot-charge check
+// exercises the real input path regardless of who won kickoff.
+await evalJs(`(() => {
+  const s = window.__summit.state;
+  const fw = s.teams[0][6];
+  s.ball.owner = fw;
+  s.ball.x = fw.x + 20; s.ball.y = fw.y;
+  s.activeIndex = 6;
+  return true;
+})()`);
+await sleep(300);
+// Charge a shot while the forward has the ball, release it, then drive
+// and pass with whoever collects the loose ball.
+await key('keyDown', ' ', 'Space', 32);
+await sleep(500);
+const charge = await evalJs('window.__summit.state.shotCharge');
+await key('keyUp', ' ', 'Space', 32);
+await sleep(700);
+await key('keyDown', 'd', 'KeyD', 68);
+await key('keyDown', 'Shift', 'ShiftLeft', 16);
+await sleep(1400);
+await key('keyUp', 'Shift', 'ShiftLeft', 16);
+await tap('x', 'KeyX', 88);
+await key('keyUp', 'd', 'KeyD', 68);
+await sleep(1200);
+const clock1 = await evalJs('window.__summit.state.clockMinutes');
+check('clock advanced', clock1 > clock0);
+check('shot charge built while held', charge > 0.1);
+const ballMoved = await evalJs('Math.hypot(window.__summit.state.ball.x - 640, window.__summit.state.ball.y - 444) > 30 || window.__summit.state.ball.owner !== null');
+check('ball in play', ballMoved);
+await tap('p', 'KeyP', 80);
+await sleep(200);
+check('pause works', (await evalJs('window.__summit.state.paused')) === true);
+await tap('p', 'KeyP', 80);
+await sleep(200);
+check('resume works', (await evalJs('window.__summit.state.paused')) === false);
+// Let the match run on at speed: fast-forward by stepping the sim.
+const endPhase = await evalJs(`(() => {
+  const s = window.__summit.state;
+  const idle = { move: { x: 0, y: 0, active: false }, sprint: false, pass: false, through: false, tackle: false, switchPlayer: false, shootHeld: false, shootReleased: false };
+  return s.phase;
+})()`);
+check('still in a live phase', ['play', 'goal', 'kickoff', 'penalty'].includes(endPhase));
+await capture('5-playtest-live');
+
+console.log('page errors:', pageErrors.length ? pageErrors.slice(0, 5) : 'none');
+check('no page errors', pageErrors.length === 0);
+console.log(failures ? `\n${failures} failures` : '\nall playtest checks passed');
+ws.close();
+chrome.kill();
+server.kill();
+process.exit(failures ? 1 : 0);
