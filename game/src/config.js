@@ -32,7 +32,7 @@ export const TEAMS = [
     shorts: '#f5f1e6',
     socks: '#d7263d',
     keeperShirt: '#f2c14e',
-    names: ['Hart', 'Bram', 'Flint', 'Moss', 'Kite', 'Rowan', 'Vale'],
+    names: ['Hart', 'Bram', 'Flint', 'Crag', 'Wren', 'Moss', 'Kite', 'Rowan', 'Alder', 'Sorrel', 'Vale'],
   },
   {
     id: 'valley',
@@ -43,20 +43,26 @@ export const TEAMS = [
     shorts: '#17233d',
     socks: '#2456c8',
     keeperShirt: '#39c2a5',
-    names: ['Odo', 'Perrin', 'Slate', 'Marsh', 'Beck', 'Tarn', 'Gorse'],
+    names: ['Odo', 'Perrin', 'Slate', 'Marsh', 'Beck', 'Tarn', 'Gorse', 'Fen', 'Hollis', 'Rook', 'Ash'],
   },
 ];
 
-// 7-a-side shape per team, in normalised pitch coordinates (x toward the
-// goal this team attacks, y across the pitch). Roles drive the AI jobs.
+// 11-a-side shape per team (4-4-2), in normalised pitch coordinates
+// (x toward the goal this team attacks, y across the pitch). Roles
+// drive the AI jobs: the wide defenders overlap, the midfield four
+// screen and support, the front two split the centre-backs.
 export const FORMATION = [
-  { role: 'GK', x: 0.045, y: 0.50, pace: 0.82, skill: 0.86 },
-  { role: 'DF', x: 0.20, y: 0.28, pace: 0.88, skill: 0.74 },
-  { role: 'DF', x: 0.20, y: 0.72, pace: 0.88, skill: 0.74 },
-  { role: 'MF', x: 0.42, y: 0.20, pace: 0.96, skill: 0.84 },
-  { role: 'MF', x: 0.42, y: 0.80, pace: 0.96, skill: 0.84 },
-  { role: 'MF', x: 0.50, y: 0.50, pace: 0.98, skill: 0.90 },
-  { role: 'FW', x: 0.68, y: 0.50, pace: 1.04, skill: 0.94 },
+  { role: 'GK', x: 0.04, y: 0.50, pace: 0.82, skill: 0.86 },
+  { role: 'DF', x: 0.18, y: 0.14, pace: 0.92, skill: 0.76 },
+  { role: 'DF', x: 0.15, y: 0.38, pace: 0.86, skill: 0.78 },
+  { role: 'DF', x: 0.15, y: 0.62, pace: 0.86, skill: 0.78 },
+  { role: 'DF', x: 0.18, y: 0.86, pace: 0.92, skill: 0.76 },
+  { role: 'MF', x: 0.40, y: 0.12, pace: 0.97, skill: 0.85 },
+  { role: 'MF', x: 0.36, y: 0.38, pace: 0.95, skill: 0.88 },
+  { role: 'MF', x: 0.36, y: 0.62, pace: 0.95, skill: 0.88 },
+  { role: 'MF', x: 0.40, y: 0.88, pace: 0.97, skill: 0.85 },
+  { role: 'FW', x: 0.62, y: 0.38, pace: 1.03, skill: 0.92 },
+  { role: 'FW', x: 0.62, y: 0.62, pace: 1.05, skill: 0.94 },
 ];
 
 export const DIFFICULTY = {

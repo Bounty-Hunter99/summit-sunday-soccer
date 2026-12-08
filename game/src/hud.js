@@ -216,7 +216,7 @@ export function drawTitle(ctx, state, menuIndex, difficultyKey) {
   ctx.fillText('SUMMIT SUNDAY', VIEW.width / 2, 150);
   ctx.fillStyle = '#ffffff';
   ctx.font = '600 21px system-ui, sans-serif';
-  ctx.fillText('Alpine broadcast soccer · 7-a-side · Summit Athletic vs Valley Rovers', VIEW.width / 2, 186);
+  ctx.fillText('Alpine broadcast soccer · 11-a-side · Summit Athletic vs Valley Rovers', VIEW.width / 2, 186);
 
   // Crests.
   drawCrest(ctx, VIEW.width / 2 - 300, 250, TEAMS[0]);

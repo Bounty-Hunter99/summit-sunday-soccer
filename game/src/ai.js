@@ -82,9 +82,9 @@ export function carrierDecision(carrier, ball, opponents, attackDir, difficulty,
   const goal = goalPoint(attackDir);
   const distToGoal = distance(carrier, goal);
   const pressure = pressureOnCarrier(carrier, opponents, counterPressing);
-  const shootingRange = 250 * (0.65 + difficulty.aiShoot * 0.5);
-  const angleOk = Math.abs(carrier.y - goal.y) < 200;
-  if (distToGoal < shootingRange && angleOk && rng.chance(0.2 + difficulty.aiShoot * 0.3)) return 'shoot';
+  const shootingRange = 285 * (0.65 + difficulty.aiShoot * 0.5);
+  const angleOk = Math.abs(carrier.y - goal.y) < 210;
+  if (distToGoal < shootingRange && angleOk && rng.chance(0.26 + difficulty.aiShoot * 0.34)) return 'shoot';
   if (pressure > 0.55 && rng.chance(0.65)) return rng.chance(counterPressing ? 0.42 : 0.3) ? 'through' : 'pass';
   if (distToGoal > 430 && rng.chance(0.16)) return 'pass';
   if (rng.chance(0.05)) return 'pass';
@@ -171,6 +171,8 @@ export function overlapTarget(p, carrier, attackDir) {
   if (!carrier || carrier.team !== p.team) return null;
   if (p.role !== 'DF') return null;
   const midY = (PITCH.top + PITCH.bottom) / 2;
+  // Only the wide full-backs overlap; the centre-backs hold the line.
+  if (Math.abs(p.homeY - midY) < 120) return null;
   const sameSide = Math.sign(p.homeY - midY) === Math.sign(carrier.y - midY) || Math.abs(carrier.y - midY) < 70;
   if (!sameSide) return null;
   const goal = goalPoint(attackDir);

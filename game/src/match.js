@@ -33,7 +33,7 @@ export function createMatch(options = {}) {
     attackDir: [1, -1],
     ball: createBall(),
     humanTeam: 0,
-    activeIndex: 6,
+    activeIndex: 10,
     shotCharge: 0,
     lastScorer: null,
     kickoffTeam: 0,
@@ -96,7 +96,7 @@ function resetForKickoff(state, teamWithBall) {
   resetTeamPositions(state.teams[0], state.attackDir[0]);
   resetTeamPositions(state.teams[1], state.attackDir[1]);
   resetBallForKickoff(state.ball);
-  const taker = state.teams[teamWithBall][6];
+  const taker = state.teams[teamWithBall][10];
   taker.x = state.ball.x - state.attackDir[teamWithBall] * 14;
   taker.y = state.ball.y;
   state.ball.owner = taker;
@@ -277,7 +277,7 @@ export function beginCorner(state, team, fromTop) {
   state.ball.cornerLive = false;
 
   const attackers = state.teams[team].filter((p) => p.role !== 'GK');
-  const taker = attackers.reduce((best, p) => (p.role === 'MF' && p.index === 3 ? p : best), attackers[2]);
+  const taker = attackers.reduce((best, p) => (p.role === 'MF' && (p.index === 5 || p.index === 8) ? p : best), attackers[4]);
   taker.x = cx - dir * 18;
   taker.y = cy + (fromTop ? 18 : -18);
   taker.facing = Math.atan2(midY - cy, goal.x - cx);
@@ -665,7 +665,7 @@ function beginPenalty(state, team, inShootout) {
   const keeper = state.teams[1 - team][0];
   keeper.x = goal.x - dir * 10;
   keeper.y = goal.y;
-  const taker = state.teams[team][6];
+  const taker = state.teams[team][10];
   taker.x = spotX - dir * 26;
   taker.y = goal.y;
   placeBall(state.ball, spotX, goal.y);
@@ -683,7 +683,7 @@ function takePenalty(state) {
   const angle = Math.atan2(aimY - state.ball.y, goal.x - state.ball.x);
   kickBall(state.ball, angle, 640 + pen.charge * 420, pen.charge * 0.5);
   state.ball.lastTouchTeam = pen.team;
-  state.lastShooter = state.teams[pen.team][6];
+  state.lastShooter = state.teams[pen.team][10];
   pen.taken = true;
   pen.timer = 0;
   // The keeper commits to a side.
@@ -787,8 +787,8 @@ function updateKeeperSave(state, keeper, dt) {
   const headingToGoal = Math.sign(ball.vx) === Math.sign(goal.x - ball.x) && Math.abs(ball.vx) > 60;
   if (!headingToGoal) return false;
   const d = distance(keeper, ball);
-  const reach = PLAYER_RADIUS + 36 + state.difficulty.keeper * 26;
-  if (d < reach && Math.abs(ball.y - keeper.y) < 82) {
+  const reach = PLAYER_RADIUS + 30 + state.difficulty.keeper * 22;
+  if (d < reach && Math.abs(ball.y - keeper.y) < 74) {
     keeper.diveTimer = 0.65;
     keeper.diveDir = Math.sign(ball.y - keeper.y) || 1;
     ball.justSaved = 0.6;
@@ -801,7 +801,7 @@ function updateKeeperSave(state, keeper, dt) {
       giveBall(state, keeper);
       state.keeperHoldTimer = 1.2;
       say(state, 'save');
-    } else if (state.rng.chance(0.45)) {
+    } else if (state.rng.chance(0.55)) {
       // Tipped round the post: aim the deflection beyond the far side of
       // the post so it crosses behind, keeper touched last — corner.
       const midY = (PITCH.top + PITCH.bottom) / 2;

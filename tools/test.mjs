@@ -209,7 +209,7 @@ function check(name, condition) {
   const state = createMatch({ seed: 11, mode: 'quick', demo: true });
   startMatch(state);
   state.phase = 'play';
-  const carrier = state.teams[0][6];
+  const carrier = state.teams[0][10];
   state.ball.owner = carrier;
   state.ball.lastTouchTeam = 0;
   // Valley win it: give the ball to a Valley player through the sim path.
@@ -317,7 +317,7 @@ function check(name, condition) {
   const state = createMatch({ seed: 77, mode: 'quick', demo: true });
   startMatch(state);
   state.phase = 'play';
-  const fw = state.teams[0][6];
+  const fw = state.teams[0][10];
   fw.x = PITCH.right - 120;
   fw.y = 444;
   state.teams[1][0].y = 300; // keeper caught out of position

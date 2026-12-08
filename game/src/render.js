@@ -316,7 +316,7 @@ export function drawPlayer(ctx, p, isActive, hasBall, state = null) {
   const x = p.x;
   const y = p.y - celebrateLift - jumpLift + (sliding ? 7 : 0);
   const shooting = hasBall && state && state.shotCharge > 0.05;
-  const SCALE = 1.52;
+  const SCALE = 1.34;
 
   // Shadow.
   ctx.fillStyle = 'rgba(0,0,0,0.3)';

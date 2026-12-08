@@ -67,11 +67,11 @@ function setPlayer(state, team, index, x, y, facing) {
 
 // First half, Summit lead 1-0 and attack the right goal: the move
 // reads left to right like a broadcast. Vale winds up a charged shot
-// at the edge of the box, Rowan bends a run into the space behind the
-// line, Bram overlaps on the far side, Kite offers the safe pass —
-// shot trajectory, both lanes, the pressing ring and the screen zone
-// all read in one frame, with the full pitch, both goals and both
-// teams still in shot and nobody standing idle at the edges.
+// at the edge of the box, Sorrel bends a run into the space behind
+// the line, Bram overlaps on the far side, Kite offers the safe pass
+// — shot trajectory, both lanes, the pressing ring and the screen
+// zone all read in one frame, with both full 4-4-2 shapes, both
+// goals and the whole pitch in shot.
 function stageCoverAttack(state) {
   state.half = 1;
   state.attackDir = [1, -1]; // Summit attack the right goal
@@ -80,35 +80,43 @@ function stageCoverAttack(state) {
   state.phase = 'play';
   state.banner = null;
   state.momentum = 0.38;
-  state.stats[0] = { shots: 6, onTarget: 3, passes: 38, passOk: 31, tackles: 5, possession: 190, corners: 2, headers: 1, clearances: 1, freekicks: 1 };
-  state.stats[1] = { shots: 3, onTarget: 1, passes: 29, passOk: 21, tackles: 7, possession: 140, corners: 1, headers: 0, clearances: 2, freekicks: 0 };
-  sayText(state, 'Vale shapes to shoot — Rowan bends the run behind!');
+  state.stats[0] = { shots: 6, onTarget: 3, passes: 88, passOk: 71, tackles: 9, possession: 190, corners: 2, headers: 1, clearances: 1, freekicks: 1 };
+  state.stats[1] = { shots: 3, onTarget: 1, passes: 74, passOk: 55, tackles: 11, possession: 140, corners: 1, headers: 0, clearances: 2, freekicks: 0 };
+  sayText(state, 'Vale shapes to shoot — Sorrel bends the run behind!');
 
   const midY = (PITCH.top + PITCH.bottom) / 2;
-  // Summit (red, sash) attacking right, shape pushed into the final third.
+  // Summit (red, sash) 4-4-2 pushed into the final third.
   setPlayer(state, 0, 0, PITCH.left + 30, midY, 0); // Hart
-  const overlap = setPlayer(state, 0, 1, 952, midY - 196, 0.15); // Bram overlapping far side
-  setPlayer(state, 0, 2, 545, midY + 168, -0.2); // Flint holding the near side
-  const safeOutlet = setPlayer(state, 0, 3, 745, midY - 118, 0.25); // Kite, the safe pass
-  setPlayer(state, 0, 4, 688, midY + 150, -0.15); // Moss supporting under
-  const runner = setPlayer(state, 0, 5, 960, midY - 99, 0.1); // Rowan bending in behind
-  const striker = setPlayer(state, 0, 6, 862, midY + 34, 0.05); // Vale on the ball
-  // Valley (blue, band) defending the right goal: hunter closing Vale,
-  // screen in the through lane, line holding across the box.
+  const overlap = setPlayer(state, 0, 1, 952, midY - 198, 0.15); // Bram overlapping far side
+  setPlayer(state, 0, 2, 432, midY - 64, -0.1); // Flint holding the line
+  setPlayer(state, 0, 3, 432, midY + 66, 0.1); // Crag beside him
+  setPlayer(state, 0, 4, 520, midY + 176, -0.2); // Wren tucked in
+  setPlayer(state, 0, 5, 702, midY - 204, 0.2); // Moss holding the width
+  const safeOutlet = setPlayer(state, 0, 6, 732, midY - 44, 0.25); // Kite, the safe pass
+  setPlayer(state, 0, 7, 698, midY + 76, -0.15); // Rowan supporting under
+  setPlayer(state, 0, 8, 802, midY + 158, -0.2); // Alder wide right
+  const runner = setPlayer(state, 0, 9, 960, midY - 99, 0.1); // Sorrel bending in behind
+  const striker = setPlayer(state, 0, 10, 862, midY + 34, 0.05); // Vale on the ball
+  // Valley (blue, band) defending the right goal: hunter closing
+  // Vale, screen in the through lane, back four across the box.
   setPlayer(state, 1, 0, PITCH.right - 28, midY + 10, Math.PI); // Odo set
   const hunter = setPlayer(state, 1, 1, 904, midY + 2, Math.PI + 0.2); // Perrin pressing
-  setPlayer(state, 1, 2, 1042, midY + 108, Math.PI - 0.2); // Slate covering far post
-  setPlayer(state, 1, 3, 812, midY - 168, Math.PI + 0.3); // Marsh tracking Bram
-  setPlayer(state, 1, 4, 798, midY + 178, Math.PI - 0.3); // Beck tucking in
-  const screen = setPlayer(state, 1, 5, 972, midY + 30, Math.PI); // Tarn screening the lane
-  setPlayer(state, 1, 6, 628, midY - 30, Math.PI); // Gorse dropping in
+  setPlayer(state, 1, 2, 1042, midY - 64, Math.PI - 0.1); // Slate covering
+  setPlayer(state, 1, 3, 1042, midY + 76, Math.PI + 0.1); // Marsh beside him
+  setPlayer(state, 1, 4, 962, midY + 178, Math.PI - 0.2); // Beck far side
+  setPlayer(state, 1, 5, 812, midY - 168, Math.PI + 0.3); // Tarn tracking Bram
+  const screen = setPlayer(state, 1, 6, 972, midY + 30, Math.PI); // Gorse screening the lane
+  setPlayer(state, 1, 7, 800, midY + 26, Math.PI); // Fen goal-side
+  setPlayer(state, 1, 8, 824, midY + 168, Math.PI - 0.3); // Hollis tucking in
+  setPlayer(state, 1, 9, 640, midY - 44, Math.PI); // Rook dropping in
+  setPlayer(state, 1, 10, 598, midY + 116, Math.PI); // Ash beside him
   // Running poses so the frame feels mid-move, not posed.
   for (const p of [runner, overlap, hunter]) {
     p.vx = 70;
     p.vy = -14;
     p.runPhase = 1.2;
   }
-  for (const p of [safeOutlet, screen, state.teams[0][4]]) {
+  for (const p of [safeOutlet, screen, state.teams[0][7]]) {
     p.vx = 90;
     p.vy = 20;
     p.runPhase = 0.7;
@@ -121,12 +129,12 @@ function stageCoverAttack(state) {
   state.ball.lastTouchTeam = 0;
   state.ball.vx = 46;
   state.ball.vy = 6;
-  state.activeIndex = 6;
+  state.activeIndex = 10;
   state.shotCharge = 0.72;
   striker.stamina = 0.68;
-  state.teams[0][5].stamina = 0.54;
+  state.teams[0][9].stamina = 0.54;
   state.teams[0][1].stamina = 0.61;
-  state.teams[0][3].stamina = 0.44;
+  state.teams[0][6].stamina = 0.44;
   hunter.stamina = 0.38;
   screen.stamina = 0.71;
 }
@@ -145,25 +153,17 @@ function stageShootoutDecider(state) {
   sayText(state, 'Vale buries it in the top corner — Summit lead the shootout 3-2!');
 
   // Attacking the right goal. Taker follow-through, keeper full stretch.
-  const taker = setPlayer(state, 0, 6, PITCH.right - PITCH.spotDistance - 30, midY + 6, 0.15);
+  const taker = setPlayer(state, 0, 10, PITCH.right - PITCH.spotDistance - 30, midY + 6, 0.15);
   taker.celebrate = 1.6;
   const keeper = setPlayer(state, 1, 0, PITCH.right - 16, midY + 34, Math.PI);
   keeper.diveTimer = 0.6;
   keeper.diveDir = 1;
   // Everyone else watches from the halfway line, arms linked.
-  const watchY = [-165, -108, -54, 0, 54, 108, 165];
-  setPlayer(state, 0, 0, 618, midY + watchY[0], 0);
-  setPlayer(state, 0, 1, 626, midY + watchY[1], 0);
-  setPlayer(state, 0, 2, 618, midY + watchY[2], 0).celebrate = 1.2;
-  setPlayer(state, 0, 3, 626, midY + watchY[3], 0);
-  setPlayer(state, 0, 4, 618, midY + watchY[4], 0).celebrate = 1.4;
-  setPlayer(state, 0, 5, 626, midY + watchY[5], 0);
-  setPlayer(state, 1, 1, 668, midY + watchY[1], Math.PI);
-  setPlayer(state, 1, 2, 676, midY + watchY[2], Math.PI);
-  setPlayer(state, 1, 3, 668, midY + watchY[3], Math.PI);
-  setPlayer(state, 1, 4, 676, midY + watchY[4], Math.PI);
-  setPlayer(state, 1, 5, 668, midY + watchY[5], Math.PI);
-  setPlayer(state, 1, 6, 676, midY + watchY[6], Math.PI);
+  for (let i = 0; i < 10; i++) {
+    const y = midY - 198 + i * 44;
+    setPlayer(state, 0, i, 618 + (i % 2) * 8, y, 0).celebrate = i % 3 === 0 ? 1.3 : 0;
+    setPlayer(state, 1, i + 1, 668 + (i % 2) * 8, y, Math.PI);
+  }
 
   // Ball in the top corner, trail back to the spot.
   const bx = PITCH.right + 10;
@@ -212,14 +212,18 @@ function stageGoalMoment(state) {
   sayText(state, 'GOAL! Vale slides it home — the Summit Bowl erupts!');
   const midY = (PITCH.top + PITCH.bottom) / 2;
   setPlayer(state, 0, 0, PITCH.left + 26, midY, 0);
-  setPlayer(state, 0, 1, 330, midY - 150, 0.3).celebrate = 1.6;
-  setPlayer(state, 0, 2, 330, midY + 150, -0.3);
-  setPlayer(state, 0, 3, 590, midY - 190, 0.2).celebrate = 1.8;
-  setPlayer(state, 0, 4, 640, midY + 200, -0.2);
-  const scorer = setPlayer(state, 0, 6, 1002, midY + 96, 0.9);
+  setPlayer(state, 0, 1, 350, midY - 144, 0.3).celebrate = 1.6;
+  setPlayer(state, 0, 2, 320, midY - 44, -0.2);
+  setPlayer(state, 0, 3, 330, midY + 76, 0.2);
+  setPlayer(state, 0, 4, 520, midY + 196, -0.2);
+  setPlayer(state, 0, 5, 600, midY - 194, 0.2).celebrate = 1.7;
+  setPlayer(state, 0, 6, 640, midY - 144, 0.2).celebrate = 1.8;
+  setPlayer(state, 0, 7, 840, midY - 64, 0.3).celebrate = 1.9;
+  setPlayer(state, 0, 8, 860, midY + 156, -0.2).celebrate = 1.8;
+  const scorer = setPlayer(state, 0, 10, 1002, midY + 96, 0.9);
   scorer.celebrate = 2.2;
   scorer.kneeSlide = 1.05;
-  const runner = setPlayer(state, 0, 5, 918, midY + 30, 0.4);
+  const runner = setPlayer(state, 0, 9, 918, midY + 30, 0.4);
   runner.celebrate = 1.9;
   runner.vx = 130;
   runner.vy = 40;
@@ -229,11 +233,15 @@ function stageGoalMoment(state) {
   state.teams[1][0].diveTimer = 0.55;
   state.teams[1][0].diveDir = 1;
   setPlayer(state, 1, 1, 1062, midY - 96, Math.PI);
-  setPlayer(state, 1, 2, 1050, midY + 116, Math.PI);
-  setPlayer(state, 1, 3, 770, midY - 150, Math.PI);
-  setPlayer(state, 1, 4, 790, midY + 160, Math.PI);
-  setPlayer(state, 1, 5, 705, midY, Math.PI);
-  setPlayer(state, 1, 6, 520, midY - 30, Math.PI);
+  setPlayer(state, 1, 2, 1050, midY + 26, Math.PI);
+  setPlayer(state, 1, 3, 1050, midY + 116, Math.PI);
+  setPlayer(state, 1, 4, 980, midY + 196, Math.PI);
+  setPlayer(state, 1, 5, 770, midY - 150, Math.PI);
+  setPlayer(state, 1, 6, 760, midY + 26, Math.PI);
+  setPlayer(state, 1, 7, 790, midY + 156, Math.PI);
+  setPlayer(state, 1, 8, 700, midY - 64, Math.PI);
+  setPlayer(state, 1, 9, 520, midY - 30, Math.PI);
+  setPlayer(state, 1, 10, 560, midY + 76, Math.PI);
   placeBall(state.ball, PITCH.right + 13, midY - 30);
   state.ball.owner = null;
   state.ball.vx = 380;
@@ -274,16 +282,20 @@ function stageCornerCross(state) {
   sayText(state, 'Swung in toward the penalty spot — Vale rises!');
   const midY = (PITCH.top + PITCH.bottom) / 2;
   const landing = { x: PITCH.right - 122, y: midY + 26 };
-  const taker = setPlayer(state, 0, 3, PITCH.right - 28, PITCH.top + 30, 2.4);
-  const nearPost = setPlayer(state, 0, 6, PITCH.right - 52, midY - 44, 0);
+  const taker = setPlayer(state, 0, 5, PITCH.right - 28, PITCH.top + 30, 2.4);
+  const nearPost = setPlayer(state, 0, 10, PITCH.right - 52, midY - 44, 0);
   nearPost.jump = 0.5;
-  const spotMan = setPlayer(state, 0, 5, landing.x - 8, landing.y, 0);
+  const spotMan = setPlayer(state, 0, 9, landing.x - 8, landing.y, 0);
   spotMan.jump = 0.52;
-  const farPost = setPlayer(state, 0, 4, PITCH.right - 60, midY + 74, 0);
+  const farPost = setPlayer(state, 0, 7, PITCH.right - 60, midY + 74, 0);
   farPost.jump = 0.44;
   setPlayer(state, 0, 0, PITCH.left + 28, midY, 0);
-  setPlayer(state, 0, 1, 640, midY - 210, 0.2);
-  setPlayer(state, 0, 2, PITCH.right - 196, midY + 6, 0); // edge of the box
+  setPlayer(state, 0, 1, 700, midY - 210, 0.2);
+  setPlayer(state, 0, 2, 640, midY - 60, 0);
+  setPlayer(state, 0, 3, 640, midY + 80, 0);
+  setPlayer(state, 0, 4, 900, midY + 216, 0);
+  setPlayer(state, 0, 6, 1080, midY - 144, 0); // short-corner option
+  setPlayer(state, 0, 8, PITCH.right - 196, midY + 6, 0); // edge of the box
   const keeper = setPlayer(state, 1, 0, PITCH.right - 34, midY - 26, Math.PI);
   keeper.diveTimer = 0.5;
   keeper.diveDir = 1;
@@ -292,9 +304,13 @@ function stageCornerCross(state) {
   const markSpot = setPlayer(state, 1, 2, landing.x + 12, landing.y + 12, Math.PI);
   markSpot.jump = 0.48;
   setPlayer(state, 1, 3, PITCH.right - 48, midY + 88, Math.PI);
-  setPlayer(state, 1, 4, 880, midY - 150, Math.PI);
-  setPlayer(state, 1, 5, 900, midY + 170, Math.PI);
-  setPlayer(state, 1, 6, 700, midY - 40, Math.PI);
+  setPlayer(state, 1, 4, 980, midY + 196, Math.PI);
+  setPlayer(state, 1, 5, 880, midY - 150, Math.PI);
+  setPlayer(state, 1, 6, 820, midY + 26, Math.PI);
+  setPlayer(state, 1, 7, 900, midY + 170, Math.PI);
+  setPlayer(state, 1, 8, 760, midY - 64, Math.PI);
+  setPlayer(state, 1, 9, 700, midY + 96, Math.PI);
+  setPlayer(state, 1, 10, 620, midY - 40, Math.PI);
   state.corner = {
     team: 0, fromTop: true, taker,
     assignments: [
@@ -340,20 +356,20 @@ function stageFullTime(state) {
   const midY = (PITCH.top + PITCH.bottom) / 2;
   const midX = (PITCH.left + PITCH.right) / 2;
   // The winners gather in front of the panel for the trophy lift.
-  setPlayer(state, 0, 6, midX, 648, Math.PI).celebrate = 2.4;
-  setPlayer(state, 0, 5, midX - 52, 630, Math.PI).celebrate = 2.2;
-  setPlayer(state, 0, 3, midX + 54, 632, Math.PI).celebrate = 2.3;
-  setPlayer(state, 0, 4, midX - 100, 652, Math.PI).celebrate = 2.1;
-  setPlayer(state, 0, 1, midX + 102, 654, Math.PI).celebrate = 2.0;
-  setPlayer(state, 0, 2, midX - 148, 634, Math.PI).celebrate = 1.9;
-  setPlayer(state, 0, 0, midX + 150, 636, Math.PI).celebrate = 2.0;
+  for (let i = 0; i < 11; i++) {
+    setPlayer(state, 0, i, midX - 300 + i * 60, i % 2 ? 654 : 634, Math.PI).celebrate = 2.4 - i * 0.05;
+  }
   setPlayer(state, 1, 0, PITCH.left + 26, midY, 0);
-  setPlayer(state, 1, 1, 280, midY - 140, 0);
-  setPlayer(state, 1, 2, 280, midY + 140, 0);
-  setPlayer(state, 1, 3, 430, midY - 190, 0);
-  setPlayer(state, 1, 4, 360, midY + 196, 0);
-  setPlayer(state, 1, 5, 380, midY, 0);
-  setPlayer(state, 1, 6, 860, midY - 120, 0);
+  setPlayer(state, 1, 1, 250, midY - 180, 0);
+  setPlayer(state, 1, 2, 280, midY - 80, 0);
+  setPlayer(state, 1, 3, 280, midY + 90, 0);
+  setPlayer(state, 1, 4, 250, midY + 190, 0);
+  setPlayer(state, 1, 5, 430, midY - 200, 0);
+  setPlayer(state, 1, 6, 380, midY, 0);
+  setPlayer(state, 1, 7, 360, midY + 196, 0);
+  setPlayer(state, 1, 8, 860, midY - 120, 0);
+  setPlayer(state, 1, 9, 900, midY + 140, 0);
+  setPlayer(state, 1, 10, 960, midY - 40, 0);
   placeBall(state.ball, midX, 684);
   for (let i = 0; i < 80; i++) {
     state.confetti.push({

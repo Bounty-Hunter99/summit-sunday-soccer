@@ -137,10 +137,10 @@ for (let i = 0; i < 24; i++) {
 }
 await evalJs(`(() => {
   const s = window.__summit.state;
-  const fw = s.teams[0][6];
+  const fw = s.teams[0][10];
   s.ball.owner = fw;
   s.ball.x = fw.x + 20; s.ball.y = fw.y;
-  s.activeIndex = 6;
+  s.activeIndex = 10;
   return true;
 })()`);
 await sleep(300);

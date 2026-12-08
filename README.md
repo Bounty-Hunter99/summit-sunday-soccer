@@ -4,9 +4,10 @@
 [![rank](https://make.fun/badge/best-soccer-game-20261207-1600/Bounty-Hunter99/summit-sunday-soccer/rank.svg)](https://make.fun/bounty/best-soccer-game-20261207-1600/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=best-soccer-game-20261207-1600)
 [![reward](https://make.fun/badge/best-soccer-game-20261207-1600/Bounty-Hunter99/summit-sunday-soccer/reward.svg)](https://make.fun/bounty/best-soccer-game-20261207-1600?utm_source=github&utm_medium=readme&utm_campaign=best-soccer-game-20261207-1600)
 
-**Summit Sunday** — alpine broadcast soccer: a 7-a-side match between Summit
-Athletic and Valley Rovers at the Summit Bowl, presented like a Sunday TV
-game with a scorebug, live commentary line, crowd and half-time statistics.
+**Summit Sunday** — alpine broadcast soccer: an 11-a-side match (4-4-2
+against 4-4-2) between Summit Athletic and Valley Rovers at the Summit
+Bowl, presented like a Sunday TV game with a scorebug, live commentary
+line, crowd and half-time statistics.
 
 ## The game
 

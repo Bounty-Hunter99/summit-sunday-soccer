@@ -124,7 +124,7 @@ export function tryTackle(tackler, carrier, rng) {
   if (clean && !behind) return 'won';
   // A challenge from behind is a foul only when it actually catches
   // the man; often the carrier rides it and the referee waves play on.
-  if (behind && rng.chance(0.5)) return 'foul';
+  if (behind && rng.chance(0.4)) return 'foul';
   if (!behind && rng.chance(0.06)) return 'foul';
   return 'missed';
 }
