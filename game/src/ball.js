@@ -5,7 +5,7 @@
 import { PITCH } from './config.js';
 import { clamp } from './random.js';
 
-export const BALL_RADIUS = 9;
+export const BALL_RADIUS = 11;
 const FRICTION = 0.55; // fraction of speed kept per second while rolling
 const POST_BOUNCE = 0.62;
 
@@ -17,6 +17,8 @@ export function createBall() {
     vy: 0,
     height: 0, // visual lift for shots that rise
     owner: null, // player currently dribbling, or null while loose
+    cornerLive: false, // a corner cross is in flight toward the box
+    shotLive: false,
     lastTouchTeam: -1,
     trail: [],
   };

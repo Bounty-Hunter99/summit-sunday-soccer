@@ -4,11 +4,11 @@
 import { VIEW } from './config.js';
 import { createInput } from './input.js';
 import { createAudio } from './audio.js';
-import { activePlayer, createMatch, matchWinner, startMatch, updateMatch } from './match.js';
-import { drawBackdrop, drawBall, drawConfetti, drawPitch, drawPlayer } from './render.js';
+import { activePlayer, beginCorner, createMatch, matchWinner, startMatch, updateMatch } from './match.js';
+import { drawBackdrop, drawBall, drawConfetti, drawPitch, drawPlayer, drawTacticalOverlay } from './render.js';
 import {
   MENU_ITEMS, drawBanner, drawCommentary, drawControlsFooter, drawPause,
-  drawPenaltyAim, drawScorebug, drawShootoutDots, drawShotMeter, drawStatsPanel,
+  drawPenaltyAim, drawPlayerCard, drawScorebug, drawShootoutDots, drawShotMeter, drawStatsPanel,
   drawTitle, menuItemRect,
 } from './hud.js';
 import { createDemoMatch, stageScene } from './demo.js';
@@ -40,6 +40,7 @@ if (shotScene) {
     get state() { return match || demo; },
     get screen() { return screen; },
     start(mode) { beginMode(mode || 'quick'); },
+    forceCorner(team = 0, fromTop = true) { if (match) beginCorner(match, team, fromTop); },
   };
 }
 
@@ -117,8 +118,9 @@ function drawWorld(state) {
   drawPitch(ctx);
   const players = [...state.teams[0], ...state.teams[1]].sort((a, b) => a.y - b.y);
   const active = state.demo && state.shotCharge <= 0.02 ? null : activePlayer(state);
+  drawTacticalOverlay(ctx, state);
   for (const p of players) {
-    drawPlayer(ctx, p, p === active, state.ball.owner === p);
+    drawPlayer(ctx, p, p === active, state.ball.owner === p, state);
   }
   drawBall(ctx, state.ball);
   drawConfetti(ctx, state);
@@ -134,6 +136,9 @@ function draw(state) {
     drawBanner(ctx, state);
     if (state.phase === 'halftime') drawStatsPanel(ctx, state, 'HALF-TIME');
     if (state.phase === 'fulltime') drawStatsPanel(ctx, state, state.shootout ? 'SHOOTOUT RESULT' : 'FULL-TIME');
+    if (['play', 'kickoff', 'corner'].includes(state.phase)) {
+      drawPlayerCard(ctx, state, state.ball.owner && state.ball.owner.team === state.humanTeam ? state.ball.owner : activePlayer(state));
+    }
     drawCommentary(ctx, state);
     drawControlsFooter(ctx, state);
     if (state.paused) drawPause(ctx);

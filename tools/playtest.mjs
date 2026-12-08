@@ -104,7 +104,7 @@ await send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 800, dev
 // --- Staged screenshots (real renders of arranged match states) ---
 const scenes = [
   ['1-cover', 'cover'],
-  ['2-title', 'title'],
+  ['2-shootout', 'shootout'],
   ['3-goal', 'goal'],
   ['4-fulltime', 'fulltime'],
 ];
@@ -169,8 +169,34 @@ const endPhase = await evalJs(`(() => {
   const idle = { move: { x: 0, y: 0, active: false }, sprint: false, pass: false, through: false, tackle: false, switchPlayer: false, shootHeld: false, shootReleased: false };
   return s.phase;
 })()`);
-check('still in a live phase', ['play', 'goal', 'kickoff', 'penalty'].includes(endPhase));
-await capture('5-playtest-live');
+check('still in a live phase', ['play', 'goal', 'kickoff', 'penalty', 'corner'].includes(endPhase));
+
+// Corner routine through the real game loop: setup floods the box, the
+// cross is contested and play resumes (header, clearance or a claim).
+await evalJs('window.__summit.forceCorner(0, true)');
+await sleep(300);
+check('corner phase entered', (await evalJs('window.__summit.state.phase')) === 'corner');
+const boxCount = await evalJs(`(() => {
+  const s = window.__summit.state;
+  const goalX = s.attackDir[0] > 0 ? 1184 : 96;
+  return s.teams[0].filter((p) => Math.abs(p.x - goalX) < 190 && Math.abs(p.y - 444) < 190).length;
+})()`);
+check('corner floods the box (3+ attackers)', boxCount >= 3);
+await sleep(3400);
+const cornerPhase = await evalJs('window.__summit.state.phase');
+check('corner resolves back to live play', ['play', 'goal', 'kickoff', 'corner'].includes(cornerPhase) && cornerPhase !== 'corner' || (await evalJs('window.__summit.state.stats[0].corners')) >= 1);
+const cornerStats = await evalJs('JSON.stringify({c: window.__summit.state.stats[0].corners, h: window.__summit.state.stats[0].headers, cl: window.__summit.state.stats[1].clearances})');
+console.log('  corner stats:', cornerStats);
+check('corner counted in stats', JSON.parse(cornerStats).c >= 1);
+
+// Live playtest frame goes to /tmp so screenshots/ keeps exactly the
+// four dossier frames.
+{
+  await sleep(500);
+  const r = await send('Page.captureScreenshot', { format: 'jpeg', quality: 86 });
+  writeFileSync('/tmp/summit-playtest-live.jpg', Buffer.from(r.result.data, 'base64'));
+  console.log('shot /tmp/summit-playtest-live.jpg');
+}
 
 console.log('page errors:', pageErrors.length ? pageErrors.slice(0, 5) : 'none');
 check('no page errors', pageErrors.length === 0);

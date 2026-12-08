@@ -5,7 +5,7 @@
 import { COMMENTARY, CUP_ROUNDS, DIFFICULTY, MODES, PITCH } from './config.js';
 import { ballSpeed, createBall, kickBall, passBallTo, placeBall, resetBallForKickoff, stepBall } from './ball.js';
 import { createTeam, dribbleBallWith, movePlayerToward, nearestPlayer, resetTeamPositions, tryTackle, PLAYER_RADIUS } from './players.js';
-import { bestPassTarget, carrierDecision, goalPoint, keeperTarget, leadTargetForPass, pressingJobs, supportTarget } from './ai.js';
+import { bestPassTarget, carrierDecision, cornerAttackSpots, cornerLandingSpot, goalPoint, headerChance, keeperCrossTarget, keeperTarget, leadTargetForPass, pressingJobs, supportTarget } from './ai.js';
 import { clamp, distance, makeRandom } from './random.js';
 
 export function createMatch(options = {}) {
@@ -43,6 +43,9 @@ export function createMatch(options = {}) {
     stats: [freshStats(), freshStats()],
     shootout: null,
     penalty: null,
+    corner: null,
+    momentum: 0, // -1 (Valley on top) .. 1 (Summit on top), broadcast bar
+    lastShooter: null,
     paused: false,
     demo: !!options.demo,
     time: 0,
@@ -51,7 +54,11 @@ export function createMatch(options = {}) {
 }
 
 function freshStats() {
-  return { shots: 0, onTarget: 0, passes: 0, passOk: 0, tackles: 0, possession: 0 };
+  return { shots: 0, onTarget: 0, passes: 0, passOk: 0, tackles: 0, possession: 0, corners: 0, headers: 0, clearances: 0 };
+}
+
+export function bumpMomentum(state, team, amount) {
+  state.momentum = clamp(state.momentum + (team === 0 ? amount : -amount), -1, 1);
 }
 
 export function say(state, pool) {
@@ -133,6 +140,7 @@ function shoot(state, shooter, charge) {
   state.ball.lastTouchTeam = shooter.team;
   state.ball.shotLive = true;
   state.stats[shooter.team].shots += 1;
+  bumpMomentum(state, shooter.team, 0.16);
   state.passTarget = null;
   state.passFrom = null;
   return 'shot';
@@ -157,6 +165,9 @@ function pass(state, passer, through) {
 
 function onGoal(state, scoringTeam) {
   state.score[scoringTeam] += 1;
+  bumpMomentum(state, scoringTeam, 0.45);
+  state.corner = null;
+  state.ball.cornerLive = false;
   if (state.ball.shotLive) {
     state.stats[scoringTeam].onTarget += 1;
     state.ball.shotLive = false;
@@ -209,14 +220,8 @@ function onOutOfPlay(state, kind) {
     : (state.attackDir[0] > 0 ? 1 : 0);
   if (last === defendingTeam) {
     const team = 1 - defendingTeam;
-    const cx = ball.x < (PITCH.left + PITCH.right) / 2 ? PITCH.left + 8 : PITCH.right - 8;
-    const cy = ball.y < midY ? PITCH.top + 8 : PITCH.bottom - 8;
-    placeBall(ball, cx, cy);
-    const taker = nearestPlayer(state.teams[team].filter((p) => p.role !== 'GK'), ball);
-    taker.x = cx + (cx < 640 ? 16 : -16);
-    taker.y = cy + (cy < midY ? 16 : -16);
-    giveBall(state, taker);
-    sayText(state, 'Corner ball — bodies pile into the box.');
+    const fromTop = ball.y < midY;
+    beginCorner(state, team, fromTop);
   } else {
     const keeper = state.teams[defendingTeam][0];
     placeBall(ball, keeper.x + state.attackDir[defendingTeam] * 20, keeper.y);
@@ -224,6 +229,183 @@ function onOutOfPlay(state, kind) {
     state.keeperHoldTimer = 1.1;
     sayText(state, 'Goal kick. The keeper takes his time.');
   }
+}
+
+// --- Corner routine ------------------------------------------------------
+// Setup: taker on the arc, three attackers split near-post / penalty-spot
+// / far-post, one lurking on the edge; defenders mark man-to-man and the
+// keeper shades the near post. Then the cross swings to the penalty-spot
+// corridor and the header is contested: attacker wins it and heads at
+// goal, defender wins it and clears to the edge, keeper claims anything
+// dropping in the six-yard box.
+
+export function beginCorner(state, team, fromTop) {
+  const dir = state.attackDir[team];
+  const goal = goalPoint(dir);
+  const midY = (PITCH.top + PITCH.bottom) / 2;
+  const cx = dir > 0 ? PITCH.right - 10 : PITCH.left + 10;
+  const cy = fromTop ? PITCH.top + 10 : PITCH.bottom - 10;
+  placeBall(state.ball, cx, cy);
+  state.ball.cornerLive = false;
+
+  const attackers = state.teams[team].filter((p) => p.role !== 'GK');
+  const taker = attackers.reduce((best, p) => (p.role === 'MF' && p.index === 3 ? p : best), attackers[2]);
+  taker.x = cx - dir * 18;
+  taker.y = cy + (fromTop ? 18 : -18);
+  taker.facing = Math.atan2(midY - cy, goal.x - cx);
+
+  const spots = cornerAttackSpots(dir, fromTop);
+  const runners = attackers.filter((p) => p !== taker);
+  // Strongest headers take the box spots: FW first, then the tall MF.
+  const ordered = [...runners].sort((a, b) => b.skill - a.skill);
+  const assignments = [];
+  spots.forEach((spot, i) => {
+    const p = ordered[i];
+    if (!p) return;
+    p.x = spot.x - dir * 10; // on the spot, ready to attack the cross
+    p.y = spot.y + (i % 2 ? 10 : -10);
+    p.facing = dir > 0 ? 0 : Math.PI;
+    assignments.push({ player: p, spot });
+  });
+  for (const p of ordered.slice(spots.length)) {
+    p.x = goal.x - dir * (PITCH.boxDepth + 70);
+    p.y = midY + (p.index % 2 ? 90 : -90);
+  }
+
+  const defenders = state.teams[1 - team].filter((p) => p.role !== 'GK');
+  const markers = [];
+  assignments.forEach((a, i) => {
+    const marker = defenders[i];
+    if (!marker) return;
+    marker.x = a.spot.x + dir * 14; // goalside, a step behind the run
+    marker.y = a.spot.y + 12;
+    marker.facing = dir > 0 ? Math.PI : 0;
+    markers.push({ player: marker, mark: a.player, spot: a.spot });
+  });
+  for (const p of defenders.slice(assignments.length)) {
+    p.x = goal.x - dir * (PITCH.boxDepth - 16);
+    p.y = midY + (p.index % 2 ? 60 : -60);
+  }
+  const keeper = state.teams[1 - team][0];
+  const kt = keeperCrossTarget(keeper, state.ball, state.attackDir[1 - team], fromTop);
+  keeper.x = kt.x;
+  keeper.y = kt.y;
+
+  state.corner = {
+    team, fromTop, taker, assignments, markers,
+    landing: cornerLandingSpot(dir, fromTop),
+    stage: 'setup', timer: 1.15, resolved: null,
+  };
+  state.stats[team].corners += 1;
+  bumpMomentum(state, team, 0.1);
+  state.phase = 'corner';
+  state.banner = { text: 'CORNER', timer: 1.4 };
+  sayText(state, team === 0 ? 'Corner to Summit — Vale and Rowan pile into the box!' : 'Corner to Valley — Summit mark up in the box.');
+  state.shotCharge = 0;
+}
+
+function takeCorner(state) {
+  const c = state.corner;
+  const ball = state.ball;
+  const angle = Math.atan2(c.landing.y - ball.y, c.landing.x - ball.x);
+  const dist = distance(ball, c.landing);
+  // Swing it in with lift; friction carries it to the corridor in ~1s.
+  kickBall(ball, angle, dist * 1.55, 0.85);
+  ball.lastTouchTeam = c.team;
+  ball.cornerLive = true;
+  ball.shotLive = false;
+  c.stage = 'flight';
+  c.timer = 1.05;
+  sayText(state, 'Swung in toward the penalty spot…');
+}
+
+function resolveCorner(state) {
+  const c = state.corner;
+  const dir = state.attackDir[c.team];
+  const goal = goalPoint(dir);
+  const keeper = state.teams[1 - c.team][0];
+  const landing = c.landing;
+  const headerMan = c.assignments
+    .map((a) => a.player)
+    .sort((a, b) => distance(a, landing) - distance(b, landing))[0];
+  const marker = c.markers
+    .map((m) => m.player)
+    .sort((a, b) => distance(a, landing) - distance(b, landing))[0];
+  // Separation at the landing spot: the attacker who gets there first
+  // with the marker a stride behind wins the header.
+  const attDist = headerMan ? distance(headerMan, landing) : 200;
+  const markDist = marker ? distance(marker, landing) : 200;
+  const markerDist = clamp(markDist - attDist + 20, 4, 160);
+  const keeperClaim = distance(keeper, landing) < 72 && Math.abs(landing.x - goal.x) < PITCH.spotDistance + 30;
+
+  state.ball.cornerLive = false;
+  if (keeperClaim && state.rng.chance(0.55 + state.difficulty.keeper * 0.3)) {
+    c.resolved = 'claimed';
+    keeper.diveTimer = 0.5;
+    keeper.diveDir = Math.sign(landing.y - keeper.y) || 1;
+    placeBall(state.ball, keeper.x + state.attackDir[keeper.team] * 22, keeper.y);
+    giveBall(state, keeper);
+    state.keeperHoldTimer = 1.2;
+    sayText(state, 'Claimed by the keeper — brave through the crowd!');
+    state.corner = null;
+    state.phase = 'play';
+    return;
+  }
+  if (headerMan && state.rng.chance(headerChance(headerMan, markerDist))) {
+    c.resolved = 'header';
+    headerMan.x = landing.x - dir * 6;
+    headerMan.y = landing.y;
+    state.stats[c.team].headers += 1;
+    state.stats[c.team].shots += 1;
+    state.lastShooter = headerMan;
+    // A quarter of headers glance wide of the post.
+    const wide = state.rng.chance(0.25) ? (state.rng.chance(0.5) ? 1 : -1) * state.rng.range(58, 86) : state.rng.range(-PITCH.goalHalfWidth + 10, PITCH.goalHalfWidth - 10);
+    const targetY = goal.y + wide;
+    const angle = Math.atan2(targetY - landing.y, goal.x - landing.x);
+    state.ball.x = landing.x;
+    state.ball.y = landing.y;
+    kickBall(state.ball, angle, 640, 0.35);
+    state.ball.lastTouchTeam = c.team;
+    state.ball.shotLive = true;
+    bumpMomentum(state, c.team, 0.14);
+    sayText(state, `${headerMan.name} rises highest — header at goal!`);
+    state.corner = null;
+    state.phase = 'play';
+    return;
+  }
+  c.resolved = 'cleared';
+  if (marker) {
+    state.stats[marker.team].clearances += 1;
+    state.ball.x = landing.x;
+    state.ball.y = landing.y;
+    const clearAngle = Math.atan2((landing.y < goal.y ? -1 : 1) * 0.7, -dir);
+    kickBall(state.ball, clearAngle, 520, 0.4);
+    state.ball.lastTouchTeam = marker.team;
+    sayText(state, `${marker.name} heads it clear to the edge of the box!`);
+  }
+  state.corner = null;
+  state.phase = 'play';
+}
+
+function updateCorner(state, dt) {
+  const c = state.corner;
+  if (!c) { state.phase = 'play'; return; }
+  c.timer -= dt;
+  if (c.stage === 'setup') {
+    // Attackers drift onto their spots, markers stay touch-tight.
+    for (const a of c.assignments) movePlayerToward(a.player, a.spot.x, a.spot.y, dt, false);
+    for (const m of c.markers) movePlayerToward(m.player, m.spot.x - state.attackDir[c.team] * 6, m.spot.y + 8, dt, false);
+    if (c.timer <= 0) takeCorner(state);
+    return;
+  }
+  // Flight: everyone attacks the landing spot, keeper reads the cross.
+  stepBall(state.ball, dt);
+  for (const a of c.assignments) movePlayerToward(a.player, c.landing.x, c.landing.y, dt, true);
+  for (const m of c.markers) movePlayerToward(m.player, c.landing.x, c.landing.y, dt, true);
+  const keeper = state.teams[1 - c.team][0];
+  const kt = keeperCrossTarget(keeper, state.ball, state.attackDir[1 - c.team], c.fromTop);
+  movePlayerToward(keeper, kt.x, kt.y, dt, kt.claim);
+  if (c.timer <= 0 || distance(state.ball, c.landing) < 26) resolveCorner(state);
 }
 
 function onFoul(state, fouledTeam, spot) {
@@ -369,6 +551,7 @@ export function matchWinner(state) {
 function updateKeeperSave(state, keeper, dt) {
   const ball = state.ball;
   if (ball.owner) return false;
+  if (ball.justSaved > 0) return false; // one save per shot: no re-trigger while a parry travels
   const goal = goalPoint(state.attackDir[1 - keeper.team]);
   const headingToGoal = Math.sign(ball.vx) === Math.sign(goal.x - ball.x) && Math.abs(ball.vx) > 60;
   if (!headingToGoal) return false;
@@ -377,6 +560,7 @@ function updateKeeperSave(state, keeper, dt) {
   if (d < reach && Math.abs(ball.y - keeper.y) < 82) {
     keeper.diveTimer = 0.65;
     keeper.diveDir = Math.sign(ball.y - keeper.y) || 1;
+    ball.justSaved = 0.6;
     const catchChance = 0.42 + state.difficulty.keeper * 0.32 - ballSpeed(ball) / 5000;
     if (ball.shotLive) {
       state.stats[1 - keeper.team].onTarget += 1;
@@ -386,6 +570,15 @@ function updateKeeperSave(state, keeper, dt) {
       giveBall(state, keeper);
       state.keeperHoldTimer = 1.2;
       say(state, 'save');
+    } else if (state.rng.chance(0.45)) {
+      // Tipped round the post: aim the deflection beyond the far side of
+      // the post so it crosses behind, keeper touched last — corner.
+      const midY = (PITCH.top + PITCH.bottom) / 2;
+      const targetY = midY + keeper.diveDir * (PITCH.goalHalfWidth + 42);
+      ball.vx = Math.sign(ball.vx) * state.rng.range(230, 300);
+      ball.vy = (targetY - ball.y) * 7;
+      ball.lastTouchTeam = keeper.team;
+      sayText(state, 'Tipped round the post — corner ball!');
     } else {
       ball.vx = -ball.vx * 0.35;
       ball.vy = keeper.diveDir * state.rng.range(180, 320);
@@ -638,6 +831,11 @@ export function updateMatch(state, dt, humanActions) {
     updatePenalty(state, dt, humanActions);
     return;
   }
+  if (state.phase === 'corner') {
+    state.clockMinutes += (dt / state.halfSeconds) * 45;
+    updateCorner(state, dt);
+    return;
+  }
   if (state.phase !== 'play') return;
 
   // Clock: a half of real seconds maps to 45 match minutes.
@@ -651,7 +849,12 @@ export function updateMatch(state, dt, humanActions) {
 
   if (state.restartTimer > 0) state.restartTimer -= dt;
   if (state.recentPassTimer > 0) state.recentPassTimer -= dt;
+  if (state.ball.justSaved > 0) state.ball.justSaved -= dt;
   if (state.ball.owner) state.stats[state.ball.owner.team].possession += dt;
+  // Momentum drifts back toward the possession balance between attacks.
+  const [posA] = possessionShare(state);
+  const momentumTarget = (posA - 50) / 90;
+  state.momentum += (momentumTarget - state.momentum) * Math.min(1, dt * 0.12);
 
   updateTeamAI(state, 0, dt, humanActions);
   if (state.phase !== 'play') return; // a foul may have moved us to a penalty

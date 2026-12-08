@@ -108,3 +108,72 @@ export function leadTargetForPass(mate, through, attackDir) {
     y: clamp(mate.y + (mate.vy || 0) * 0.35, PITCH.top + 10, PITCH.bottom - 10),
   };
 }
+
+// The carrier's two best outlets, ranked the same way pass() ranks them:
+// the safest pass and the through ball into the channel. The broadcast
+// overlay draws both lanes so the decision on the ball is visible.
+export function bestTwoPassTargets(carrier, mates, opponents, attackDir) {
+  const through = bestPassTarget(carrier, mates, opponents, attackDir, true);
+  // The safe outlet is the best *other* mate, so both lanes are real
+  // options rather than the same run drawn twice.
+  const others = mates.filter((m) => m !== through);
+  const safe = bestPassTarget(carrier, others, opponents, attackDir, false);
+  const out = [];
+  if (safe) out.push({ mate: safe, through: false, target: leadTargetForPass(safe, false, attackDir) });
+  if (through) out.push({ mate: through, through: true, target: leadTargetForPass(through, true, attackDir) });
+  return out;
+}
+
+// --- Corner routines -----------------------------------------------------
+// A corner is a rehearsed play, not a loose ball: the taker swings it to
+// the penalty-spot corridor while three attackers split the box (near
+// post, penalty spot, far post) and the defence marks man-to-man with
+// the keeper shading the near post.
+
+export function cornerLandingSpot(attackDir, fromTop) {
+  const goal = goalPoint(attackDir);
+  const midY = (PITCH.top + PITCH.bottom) / 2;
+  // Aim just beyond the penalty spot, bending away from the near post.
+  return {
+    x: goal.x - attackDir * (PITCH.spotDistance + 14),
+    y: midY + (fromTop ? 26 : -26),
+  };
+}
+
+export function cornerAttackSpots(attackDir, fromTop) {
+  const goal = goalPoint(attackDir);
+  const midY = (PITCH.top + PITCH.bottom) / 2;
+  const nearSign = fromTop ? -1 : 1;
+  return [
+    { role: 'near-post', x: goal.x - attackDir * 34, y: midY + nearSign * (PITCH.goalHalfWidth - 10) },
+    { role: 'penalty-spot', x: goal.x - attackDir * PITCH.spotDistance, y: midY },
+    { role: 'far-post', x: goal.x - attackDir * 44, y: midY - nearSign * (PITCH.goalHalfWidth + 16) },
+    { role: 'edge', x: goal.x - attackDir * (PITCH.boxDepth + 26), y: midY },
+  ];
+}
+
+// How likely the attacker wins the header: skill and a free run beat a
+// tight marker; a defender goalside and close usually clears it.
+export function headerChance(attacker, markerDist) {
+  const base = 0.26 + attacker.skill * 0.3;
+  const marking = clamp((markerDist - 18) / 110, -0.2, 0.22);
+  return clamp(base + marking, 0.08, 0.85);
+}
+
+// Keeper positioning against a cross: shade the near post while the ball
+// is wide, then attack anything dropping inside the six-yard box.
+export function keeperCrossTarget(keeper, ball, attackDir, fromTop) {
+  const goal = ownGoalPoint(attackDir);
+  const midY = (PITCH.top + PITCH.bottom) / 2;
+  const nearSign = fromTop ? -1 : 1;
+  const ballDist = distance(ball, goal);
+  if (ballDist < PITCH.sixDepth + 40 && Math.abs(ball.y - midY) < PITCH.sixHalfWidth) {
+    // Come and claim it.
+    return { x: ball.x, y: ball.y, claim: true };
+  }
+  return {
+    x: goal.x + (attackDir > 0 ? 14 : -14),
+    y: clamp(midY + nearSign * (PITCH.goalHalfWidth * 0.55), midY - PITCH.goalHalfWidth, midY + PITCH.goalHalfWidth),
+    claim: false,
+  };
+}

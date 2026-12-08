@@ -12,7 +12,7 @@ export function drawScorebug(ctx, state) {
   const x = 22;
   const y = 18;
   ctx.fillStyle = 'rgba(10,18,34,0.92)';
-  roundRect(ctx, x, y, 398, 58, 10);
+  roundRect(ctx, x, y, 398, 92, 10);
   ctx.fill();
   ctx.fillStyle = '#f2c14e';
   ctx.fillRect(x, y + 44, 398, 3);
@@ -48,6 +48,81 @@ export function drawScorebug(ctx, state) {
   ctx.fillStyle = '#9fb4d8';
   ctx.font = 'bold 11px system-ui, sans-serif';
   ctx.fillText(state.mode === 'shootout' ? '' : state.half === 1 ? '1ST HALF' : '2ND HALF', x + 318, y + 40);
+
+  // Possession + momentum broadcast bar (shootouts show the round instead).
+  if (state.mode === 'shootout') {
+    ctx.font = 'bold 12px system-ui, sans-serif';
+    ctx.fillStyle = '#f2c14e';
+    const round = state.shootout ? Math.max(state.shootout.kicks[0].length, state.shootout.kicks[1].length) + 1 : 1;
+    ctx.fillText(`ROUND ${Math.min(5, round)} OF 5 · FIVE KICKS EACH`, x + 14, y + 66);
+    ctx.fillStyle = '#9fb4d8';
+    ctx.font = '600 11px system-ui, sans-serif';
+    ctx.fillText('Aim with ← → · hold SPACE for power', x + 14, y + 82);
+    return;
+  }
+  const [posA, posB] = possessionShare(state);
+  ctx.font = 'bold 10px system-ui, sans-serif';
+  ctx.fillStyle = '#9fb4d8';
+  ctx.fillText('POSSESSION', x + 14, y + 62);
+  ctx.fillStyle = '#ffffff';
+  ctx.fillText(`${posA}%`, x + 92, y + 62);
+  ctx.fillText(`${posB}%`, x + 340, y + 62);
+  const barX = x + 128;
+  const barW = 200;
+  ctx.fillStyle = TEAMS[0].shirt;
+  ctx.fillRect(barX, y + 54, barW * (posA / 100), 7);
+  ctx.fillStyle = TEAMS[1].shirt;
+  ctx.fillRect(barX + barW * (posA / 100), y + 54, barW * (posB / 100), 7);
+  ctx.font = 'bold 10px system-ui, sans-serif';
+  ctx.fillStyle = '#9fb4d8';
+  ctx.fillText('MOMENTUM', x + 14, y + 80);
+  ctx.fillStyle = 'rgba(255,255,255,0.16)';
+  ctx.fillRect(barX, y + 72, barW, 7);
+  const mom = Math.max(-1, Math.min(1, state.momentum || 0));
+  const mid = barX + barW / 2;
+  ctx.fillStyle = mom >= 0 ? TEAMS[0].shirt : TEAMS[1].shirt;
+  if (mom >= 0) ctx.fillRect(mid, y + 72, (barW / 2) * mom, 7);
+  else ctx.fillRect(mid + (barW / 2) * mom, y + 72, -(barW / 2) * mom, 7);
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(mid - 1, y + 70, 2, 11);
+  ctx.font = 'bold 10px system-ui, sans-serif';
+  ctx.textAlign = 'right';
+  ctx.fillText(mom >= 0.05 ? 'SUM ON TOP' : mom <= -0.05 ? 'VAL ON TOP' : 'EVEN', x + 384, y + 80);
+  ctx.textAlign = 'left';
+}
+
+export function drawPlayerCard(ctx, state, player) {
+  if (!player || state.phase === 'title') return;
+  const x = 22;
+  const y = VIEW.height - 118;
+  ctx.fillStyle = 'rgba(10,18,34,0.92)';
+  roundRect(ctx, x, y, 250, 64, 10);
+  ctx.fill();
+  ctx.fillStyle = TEAMS[player.team].shirt;
+  ctx.fillRect(x, y, 8, 64);
+  ctx.textAlign = 'left';
+  ctx.fillStyle = '#ffffff';
+  ctx.font = '900 17px system-ui, sans-serif';
+  ctx.fillText(`${player.name.toUpperCase()} · ${player.role}`, x + 18, y + 24);
+  ctx.fillStyle = '#9fb4d8';
+  ctx.font = 'bold 10px system-ui, sans-serif';
+  ctx.fillText('STAMINA', x + 18, y + 42);
+  ctx.fillStyle = 'rgba(255,255,255,0.16)';
+  ctx.fillRect(x + 84, y + 34, 120, 8);
+  ctx.fillStyle = player.stamina > 0.35 ? '#7ee787' : '#ffb454';
+  ctx.fillRect(x + 84, y + 34, 120 * player.stamina, 8);
+  ctx.fillStyle = '#ffffff';
+  ctx.font = 'bold 11px system-ui, sans-serif';
+  ctx.fillText(`${Math.round(player.stamina * 100)}%`, x + 210, y + 42);
+  const carrier = state.ball.owner;
+  ctx.fillStyle = '#9fb4d8';
+  ctx.font = '600 11px system-ui, sans-serif';
+  const note = carrier === player
+    ? 'On the ball — X pass · C through · SPACE shoot'
+    : carrier && carrier.team !== player.team
+      ? 'Defending — X tackle · Q switch to the presser'
+      : 'Off the ball — make the run, call for it';
+  ctx.fillText(note, x + 18, y + 57);
 }
 
 export function drawCommentary(ctx, state) {
@@ -91,22 +166,28 @@ export function drawBanner(ctx, state) {
 
 export function drawShotMeter(ctx, state, player) {
   if (state.shotCharge <= 0.02 || !player) return;
-  const w = 54;
+  const w = 120;
   const x = player.x - w / 2;
-  const y = player.y - 58;
-  ctx.fillStyle = 'rgba(10,18,34,0.8)';
-  roundRect(ctx, x - 3, y - 3, w + 6, 12, 5);
+  const y = player.y - 86;
+  ctx.fillStyle = 'rgba(10,18,34,0.9)';
+  roundRect(ctx, x - 6, y - 20, w + 12, 34, 7);
   ctx.fill();
+  ctx.fillStyle = '#ffffff';
+  ctx.font = 'bold 11px system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText(`SHOT POWER ${Math.round(state.shotCharge * 100)}%`, player.x, y - 7);
   const grad = ctx.createLinearGradient(x, 0, x + w, 0);
   grad.addColorStop(0, '#7ee787');
   grad.addColorStop(0.65, '#f2c14e');
   grad.addColorStop(1, '#d7263d');
+  ctx.fillStyle = 'rgba(255,255,255,0.15)';
+  ctx.fillRect(x, y, w, 9);
   ctx.fillStyle = grad;
-  ctx.fillRect(x, y, w * state.shotCharge, 6);
-  ctx.fillStyle = '#ffffff';
-  ctx.font = 'bold 9px system-ui, sans-serif';
-  ctx.textAlign = 'center';
-  ctx.fillText('SHOT', player.x, y - 6);
+  ctx.fillRect(x, y, w * state.shotCharge, 9);
+  // Sweet-spot band: full power sprays, the green-to-gold zone bends in.
+  ctx.strokeStyle = '#ffffff';
+  ctx.lineWidth = 1.6;
+  ctx.strokeRect(x + w * 0.55, y - 1.5, w * 0.3, 12);
 }
 
 export function drawPenaltyAim(ctx, state) {
@@ -138,28 +219,72 @@ export function drawPenaltyAim(ctx, state) {
 
 export function drawShootoutDots(ctx, state) {
   if (!state.shootout) return;
-  const y = 96;
+  const y = 128;
+  const scored = [0, 1].map((t) => state.shootout.kicks[t].filter(Boolean).length);
+  ctx.fillStyle = 'rgba(10,18,34,0.92)';
+  roundRect(ctx, VIEW.width / 2 - 260, y - 38, 520, 66, 10);
+  ctx.fill();
   ctx.textAlign = 'center';
-  ctx.font = 'bold 12px system-ui, sans-serif';
+  ctx.fillStyle = '#f2c14e';
+  ctx.font = '900 17px system-ui, sans-serif';
+  ctx.fillText(`SHOOTOUT · ${TEAMS[0].short} ${scored[0]} – ${scored[1]} ${TEAMS[1].short}`, VIEW.width / 2, y - 14);
+  ctx.font = 'bold 13px system-ui, sans-serif';
   for (let team = 0; team < 2; team++) {
     const cx = VIEW.width / 2 + (team === 0 ? -150 : 150);
     ctx.fillStyle = '#ffffff';
-    ctx.fillText(TEAMS[team].short, cx, y - 12);
+    ctx.fillText(TEAMS[team].short, cx - 86, y + 12);
     for (let i = 0; i < 5; i++) {
       const kick = state.shootout.kicks[team][i];
       ctx.beginPath();
-      ctx.arc(cx - 44 + i * 22, y + 4, 7, 0, Math.PI * 2);
-      ctx.fillStyle = kick === undefined ? 'rgba(255,255,255,0.35)' : kick ? '#7ee787' : '#d7263d';
+      ctx.arc(cx - 52 + i * 26, y + 8, 9, 0, Math.PI * 2);
+      ctx.fillStyle = kick === undefined ? 'rgba(255,255,255,0.3)' : kick ? '#7ee787' : '#d7263d';
       ctx.fill();
+      ctx.strokeStyle = 'rgba(255,255,255,0.7)';
+      ctx.lineWidth = 1.4;
+      ctx.stroke();
+      ctx.fillStyle = '#0d1526';
+      ctx.font = 'bold 11px system-ui, sans-serif';
+      if (kick !== undefined) ctx.fillText(kick ? '✓' : '✕', cx - 52 + i * 26, y + 12);
+      ctx.font = 'bold 13px system-ui, sans-serif';
     }
   }
 }
 
+function drawTrophy(ctx, cx, cy) {
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.fillStyle = '#f2c14e';
+  ctx.beginPath();
+  ctx.moveTo(-22, -26);
+  ctx.lineTo(22, -26);
+  ctx.lineTo(18, 2);
+  ctx.quadraticCurveTo(16, 16, 0, 18);
+  ctx.quadraticCurveTo(-16, 16, -18, 2);
+  ctx.closePath();
+  ctx.fill();
+  ctx.strokeStyle = '#f2c14e';
+  ctx.lineWidth = 5;
+  ctx.beginPath();
+  ctx.arc(-26, -14, 10, Math.PI * 0.5, Math.PI * 1.5);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(26, -14, 10, -Math.PI * 0.5, Math.PI * 0.5);
+  ctx.stroke();
+  ctx.fillStyle = '#c99327';
+  ctx.fillRect(-4, 18, 8, 10);
+  ctx.fillRect(-14, 28, 28, 5);
+  ctx.fillStyle = '#fff6cf';
+  ctx.beginPath();
+  ctx.arc(-8, -14, 4, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+}
+
 export function drawStatsPanel(ctx, state, title) {
-  const w = 560;
-  const h = 330;
+  const w = 600;
+  const h = 386;
   const x = (VIEW.width - w) / 2;
-  const y = 210;
+  const y = 196;
   ctx.fillStyle = 'rgba(10,18,34,0.94)';
   roundRect(ctx, x, y, w, h, 16);
   ctx.fill();
@@ -177,17 +302,25 @@ export function drawStatsPanel(ctx, state, title) {
   ctx.fillStyle = '#ffffff';
   ctx.fillText(`${TEAMS[0].short} ${state.score[0]} – ${state.score[1]} ${TEAMS[1].short}`, VIEW.width / 2, y + 94);
 
+  const cupWin = state.phase === 'fulltime' && state.mode === 'cup' && state.cupRound >= 2 && matchWinner(state) === state.humanTeam;
+  if (cupWin) {
+    drawTrophy(ctx, x + 62, y + 84);
+    drawTrophy(ctx, x + w - 62, y + 84);
+  }
+
   const [posA, posB] = possessionShare(state);
   const rows = [
     ['Possession', `${posA}%`, `${posB}%`, posA / 100],
     ['Shots', state.stats[0].shots, state.stats[1].shots, shareOf(state.stats[0].shots, state.stats[1].shots)],
     ['On target', state.stats[0].onTarget, state.stats[1].onTarget, shareOf(state.stats[0].onTarget, state.stats[1].onTarget)],
     ['Pass accuracy', passAcc(state, 0), passAcc(state, 1), shareOf(state.stats[0].passOk, state.stats[1].passOk)],
+    ['Corners', state.stats[0].corners || 0, state.stats[1].corners || 0, shareOf(state.stats[0].corners || 0, state.stats[1].corners || 0)],
+    ['Headers', state.stats[0].headers || 0, state.stats[1].headers || 0, shareOf(state.stats[0].headers || 0, state.stats[1].headers || 0)],
     ['Tackles won', state.stats[0].tackles, state.stats[1].tackles, shareOf(state.stats[0].tackles, state.stats[1].tackles)],
   ];
-  ctx.font = '600 16px system-ui, sans-serif';
+  ctx.font = '600 15.5px system-ui, sans-serif';
   rows.forEach((row, i) => {
-    const ry = y + 136 + i * 34;
+    const ry = y + 136 + i * 29;
     ctx.textAlign = 'right';
     ctx.fillStyle = '#ffffff';
     ctx.fillText(String(row[1]), x + 150, ry);
@@ -204,6 +337,14 @@ export function drawStatsPanel(ctx, state, title) {
     ctx.fillStyle = TEAMS[1].shirt;
     ctx.fillRect(VIEW.width / 2 - barW / 2 + barW * row[3], ry + 7, barW * (1 - row[3]), 5);
   });
+
+  if (state.mode === 'cup') {
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#f2c14e';
+    ctx.font = 'bold 13px system-ui, sans-serif';
+    const bracket = CUP_ROUNDS.map((r, i) => `${r.label.replace('Summit ', '')}${i < state.cupRound ? ' ✓' : i === state.cupRound ? ' ●' : ''}`).join('  →  ');
+    ctx.fillText(`SUMMIT CUP RUN:  ${bracket}`, VIEW.width / 2, y + h - 44);
+  }
 
   ctx.textAlign = 'center';
   ctx.fillStyle = '#9fb4d8';

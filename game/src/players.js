@@ -4,8 +4,8 @@
 import { FORMATION, PITCH, TEAMS } from './config.js';
 import { clamp, distance } from './random.js';
 
-export const PLAYER_RADIUS = 13;
-const BASE_SPEED = 215; // pixels per second at pace 1.0
+export const PLAYER_RADIUS = 15;
+const BASE_SPEED = 228; // pixels per second at pace 1.0
 const SPRINT_BOOST = 1.38;
 
 export function pitchPoint(team, slot, attackDir) {

@@ -16,6 +16,14 @@ game with a scorebug, live commentary line, crowd and half-time statistics.
   pressing with a hunting defender and a screening second man, charged
   shots that rise, diving keepers, and stamina that makes sprinting and
   pressing real decisions.
+- Rehearsed corner routines: the taker swings it to the penalty-spot
+  corridor while three attackers split near-post / penalty-spot /
+  far-post, markers stay touch-tight, and the keeper shades the near
+  post or claims the six-yard drop — headers, clearances and claims all
+  come out of the same contested cross.
+- A broadcast read on every decision: shot trajectory to the far post,
+  pass and through-ball lanes, PRESS/SCREEN markers, a labelled stamina
+  card, and possession + momentum bars under the scorebug.
 - Three modes: Quick Match, the Summit Cup (quarter-final, semi-final,
   final, penalties if level) and a standalone Penalty Shootout.
 - Three difficulties, synthesised crowd and whistle audio, and a live
