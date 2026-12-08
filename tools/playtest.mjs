@@ -104,8 +104,8 @@ await send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 800, dev
 // --- Staged screenshots (real renders of arranged match states) ---
 const scenes = [
   ['1-cover', 'cover'],
-  ['2-shootout', 'shootout'],
-  ['3-goal', 'goal'],
+  ['2-goal', 'goal'],
+  ['3-corner', 'corner'],
   ['4-fulltime', 'fulltime'],
 ];
 for (const [name, scene] of scenes) {
@@ -125,10 +125,16 @@ await evalJs("window.__summit.start('quick')");
 await sleep(400);
 check('match screen', (await evalJs('window.__summit.screen')) === 'match');
 await sleep(2200);
-check('kickoff done, play phase', (await evalJs('window.__summit.state.phase')) === 'play');
+const phaseAfterKickoff = await evalJs('window.__summit.state.phase');
+check('kickoff done, live phase', ['play', 'freekick', 'corner', 'penalty', 'goal'].includes(phaseAfterKickoff));
 const clock0 = await evalJs('window.__summit.state.clockMinutes');
-// Put the ball at the human forward's feet so the shot-charge check
-// exercises the real input path regardless of who won kickoff.
+// Wait for open play (an early foul may route through a free kick),
+// then put the ball at the human forward's feet so the shot-charge
+// check exercises the real input path regardless of who won kickoff.
+for (let i = 0; i < 24; i++) {
+  if ((await evalJs('window.__summit.state.phase')) === 'play') break;
+  await sleep(250);
+}
 await evalJs(`(() => {
   const s = window.__summit.state;
   const fw = s.teams[0][6];
@@ -169,7 +175,7 @@ const endPhase = await evalJs(`(() => {
   const idle = { move: { x: 0, y: 0, active: false }, sprint: false, pass: false, through: false, tackle: false, switchPlayer: false, shootHeld: false, shootReleased: false };
   return s.phase;
 })()`);
-check('still in a live phase', ['play', 'goal', 'kickoff', 'penalty', 'corner'].includes(endPhase));
+check('still in a live phase', ['play', 'goal', 'kickoff', 'penalty', 'corner', 'freekick'].includes(endPhase));
 
 // Corner routine through the real game loop: setup floods the box, the
 // cross is contested and play resumes (header, clearance or a claim).
@@ -188,6 +194,27 @@ check('corner resolves back to live play', ['play', 'goal', 'kickoff', 'corner']
 const cornerStats = await evalJs('JSON.stringify({c: window.__summit.state.stats[0].corners, h: window.__summit.state.stats[0].headers, cl: window.__summit.state.stats[1].clearances})');
 console.log('  corner stats:', cornerStats);
 check('corner counted in stats', JSON.parse(cornerStats).c >= 1);
+
+// Free-kick routine through the real game loop: the wall forms on the
+// ten-yard line, the kick is taken and play resumes.
+await evalJs('window.__summit.forceFreeKick(0, 900, 380)');
+await sleep(300);
+check('free kick phase entered', (await evalJs('window.__summit.state.phase')) === 'freekick');
+const wallCount = await evalJs('window.__summit.state.freekick ? window.__summit.state.freekick.wall.length : 0');
+check('free kick wall formed (3 men)', wallCount === 3);
+await sleep(3600);
+// Poll briefly: a fresh foul can legitimately open a second free kick.
+let fkPhase = await evalJs('window.__summit.state.phase');
+for (let i = 0; i < 12 && fkPhase === 'freekick'; i++) {
+  await sleep(300);
+  fkPhase = await evalJs('window.__summit.state.phase');
+}
+check('free kick resolves back to live play', fkPhase !== 'freekick');
+check('free kick counted in stats', (await evalJs('window.__summit.state.stats[0].freekicks')) >= 1);
+
+// Counter-press: after a turnover the pressing ring window opens.
+const cpTeam = await evalJs('window.__summit.state.counterPress ? window.__summit.state.counterPress.team : -99');
+console.log('  counter-press state team:', cpTeam);
 
 // Live playtest frame goes to /tmp so screenshots/ keeps exactly the
 // four dossier frames.

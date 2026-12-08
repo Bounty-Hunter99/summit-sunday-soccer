@@ -3,6 +3,7 @@
 
 import { FORMATION, PITCH, TEAMS } from './config.js';
 import { clamp, distance } from './random.js';
+import { applyEffort, canSprint, tiredSpeedScale } from './stamina.js';
 
 export const PLAYER_RADIUS = 15;
 const BASE_SPEED = 228; // pixels per second at pace 1.0
@@ -41,6 +42,8 @@ export function createTeam(teamIndex, attackDir) {
       tackleCooldown: 0,
       diveTimer: 0,
       celebrate: 0,
+      jump: 0, // seconds left in a header jump, drawn as a leap
+      kneeSlide: 0, // seconds left in a scorer's knee-slide celebration
     };
   });
 }
@@ -65,9 +68,8 @@ export function movePlayerToward(p, targetX, targetY, dt, wantSprint) {
   const dx = targetX - p.x;
   const dy = targetY - p.y;
   const dist = Math.hypot(dx, dy);
-  const sprinting = wantSprint && p.stamina > 0.08 && dist > 26;
-  const tired = 0.72 + 0.28 * p.stamina;
-  const speed = BASE_SPEED * p.pace * tired * (sprinting ? SPRINT_BOOST : 1);
+  const sprinting = wantSprint && canSprint(p) && dist > 26;
+  const speed = BASE_SPEED * p.pace * tiredSpeedScale(p) * (sprinting ? SPRINT_BOOST : 1);
   if (dist > 2) {
     const step = Math.min(dist, speed * dt);
     p.vx = (dx / dist) * speed;
@@ -80,7 +82,7 @@ export function movePlayerToward(p, targetX, targetY, dt, wantSprint) {
     p.vx = 0;
     p.vy = 0;
   }
-  p.stamina = clamp(p.stamina + (sprinting ? -dt * 0.16 : dt * 0.045), 0, 1);
+  applyEffort(p, sprinting ? 'sprint' : dist > 26 ? 'jog' : 'walk', dt);
   p.x = clamp(p.x, PITCH.left - 30, PITCH.right + 30);
   p.y = clamp(p.y, PITCH.top - 16, PITCH.bottom + 16);
   return sprinting;
@@ -120,6 +122,9 @@ export function tryTackle(tackler, carrier, rng) {
   const behind = Math.cos(carrier.facing - Math.atan2(tackler.y - carrier.y, tackler.x - carrier.x)) < -0.72;
   const clean = rng.chance(0.5 + tackler.skill * 0.28 - carrier.skill * 0.18);
   if (clean && !behind) return 'won';
-  if (behind || rng.chance(0.3)) return 'foul';
+  // A challenge from behind is a foul only when it actually catches
+  // the man; often the carrier rides it and the referee waves play on.
+  if (behind && rng.chance(0.5)) return 'foul';
+  if (!behind && rng.chance(0.06)) return 'foul';
   return 'missed';
 }

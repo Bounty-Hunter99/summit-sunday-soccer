@@ -12,18 +12,24 @@ game with a scorebug, live commentary line, crowd and half-time statistics.
 
 - Complete matches: two halves, a running clock, kick-offs after goals,
   throw-ins, corners, goal kicks, fouls, free kicks and penalties.
-- Depth that rewards shaping a move: weighted passes, through balls,
-  pressing with a hunting defender and a screening second man, charged
-  shots that rise, diving keepers, and stamina that makes sprinting and
-  pressing real decisions.
-- Rehearsed corner routines: the taker swings it to the penalty-spot
-  corridor while three attackers split near-post / penalty-spot /
-  far-post, markers stay touch-tight, and the keeper shades the near
-  post or claims the six-yard drop — headers, clearances and claims all
-  come out of the same contested cross.
-- A broadcast read on every decision: shot trajectory to the far post,
-  pass and through-ball lanes, PRESS/SCREEN markers, a labelled stamina
-  card, and possession + momentum bars under the scorebug.
+- Depth that rewards shaping a move: weighted passes, through balls
+  into the space behind the line, pressing with a hunting defender and
+  a screening second man, a counter-press that hunts the ball back for
+  five seconds after every turnover, full-backs overlapping beyond
+  their winger, charged shots that rise, diving keepers, and a stamina
+  model that makes sprinting and pressing real decisions.
+- Rehearsed set pieces: corner routines split the box near-post /
+  penalty-spot / far-post against touch-tight markers, and free kicks
+  set a three-man wall the taker must bend over or whip past to the
+  far-post corridor — headers, clearances, wall blocks and keeper
+  claims all come out of the same contested delivery.
+- Broadcast telestration on every decision, drawn like television:
+  curved passing lanes, the gold space a through ball attacks, the
+  pressing ring and screen zone, a charged shot's trajectory to the
+  far corner, and set-piece zones — with the shot-power meter and
+  stamina in the player card, possession + momentum under the
+  scorebug, a scorer strap after goals, knee-slide celebrations, a
+  bulging net and a crowd that throws a Mexican wave.
 - Three modes: Quick Match, the Summit Cup (quarter-final, semi-final,
   final, penalties if level) and a standalone Penalty Shootout.
 - Three difficulties, synthesised crowd and whistle audio, and a live

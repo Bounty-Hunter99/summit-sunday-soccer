@@ -17,14 +17,24 @@ export function ownGoalPoint(attackDir) {
 }
 
 // Where a player without the ball should drift: their formation slot
-// shifted toward the ball, pushed up when their team has it.
+// shifted toward the ball, pushed up when their team has it. The whole
+// block slides ball-side, so the team stays compact around the play
+// instead of stretching across the pitch.
 export function supportTarget(p, ball, teamHasBall, attackDir) {
-  const shiftX = (ball.x - (PITCH.left + PITCH.right) / 2) * 0.34;
-  const shiftY = (ball.y - (PITCH.top + PITCH.bottom) / 2) * 0.22;
+  const shift = shapeShift(ball);
   const push = teamHasBall ? attackDir * 46 : -attackDir * 22;
   return {
-    x: clamp(p.homeX + shiftX + push, PITCH.left + 8, PITCH.right - 8),
-    y: clamp(p.homeY + shiftY, PITCH.top + 8, PITCH.bottom - 8),
+    x: clamp(p.homeX + shift.x + push, PITCH.left + 8, PITCH.right - 8),
+    y: clamp(p.homeY + shift.y, PITCH.top + 8, PITCH.bottom - 8),
+  };
+}
+
+// The block's slide toward the ball: stronger across the pitch than
+// along it, which is what keeps the far side tucked in.
+export function shapeShift(ball) {
+  return {
+    x: (ball.x - (PITCH.left + PITCH.right) / 2) * 0.34,
+    y: (ball.y - (PITCH.top + PITCH.bottom) / 2) * 0.3,
   };
 }
 
@@ -66,15 +76,16 @@ export function pressingJobs(defenders, ball, attackDir) {
 }
 
 // What an AI carrier does this tick: 'shoot', 'pass', 'through' or 'dribble'.
-export function carrierDecision(carrier, ball, opponents, attackDir, difficulty, rng) {
+// Inside a counter-press the carrier is rushed: the pass comes earlier
+// and the through ball is on sooner, because the hunt is already there.
+export function carrierDecision(carrier, ball, opponents, attackDir, difficulty, rng, counterPressing = false) {
   const goal = goalPoint(attackDir);
   const distToGoal = distance(carrier, goal);
-  const pressure = nearestPlayer(opponents, carrier);
-  const pressureDist = pressure ? distance(pressure, carrier) : 999;
+  const pressure = pressureOnCarrier(carrier, opponents, counterPressing);
   const shootingRange = 250 * (0.65 + difficulty.aiShoot * 0.5);
   const angleOk = Math.abs(carrier.y - goal.y) < 200;
   if (distToGoal < shootingRange && angleOk && rng.chance(0.2 + difficulty.aiShoot * 0.3)) return 'shoot';
-  if (pressureDist < 62 && rng.chance(0.6)) return rng.chance(0.3) ? 'through' : 'pass';
+  if (pressure > 0.55 && rng.chance(0.65)) return rng.chance(counterPressing ? 0.42 : 0.3) ? 'through' : 'pass';
   if (distToGoal > 430 && rng.chance(0.16)) return 'pass';
   if (rng.chance(0.05)) return 'pass';
   return 'dribble';
@@ -124,56 +135,52 @@ export function bestTwoPassTargets(carrier, mates, opponents, attackDir) {
   return out;
 }
 
-// --- Corner routines -----------------------------------------------------
-// A corner is a rehearsed play, not a loose ball: the taker swings it to
-// the penalty-spot corridor while three attackers split the box (near
-// post, penalty spot, far post) and the defence marks man-to-man with
-// the keeper shading the near post.
+// --- Counter-pressing ------------------------------------------------------
+// The five seconds after a turnover are the best pressing window in
+// football: the side that just lost the ball hunts it straight back
+// while the new carrier is still turning. match.js opens the window on
+// every change of possession; these helpers say who hunts and how hard.
 
-export function cornerLandingSpot(attackDir, fromTop) {
+export const COUNTER_PRESS_SECONDS = 4.5;
+
+export function counterPressJobs(defenders, ball, attackDir) {
+  const { hunter, screen } = pressingJobs(defenders, ball, attackDir);
+  // A third man joins the hunt in the counter-press: the nearest of the
+  // rest squeezes the carrier's blind side.
+  const outfield = defenders.filter((p) => p.role !== 'GK' && p !== hunter && p !== screen);
+  const squeeze = nearestPlayer(outfield, ball);
+  return { hunter, screen, squeeze };
+}
+
+// How rushed the carrier is: inside a counter-press the safe decision
+// has to come a beat earlier, which is where turnovers breed.
+export function pressureOnCarrier(carrier, opponents, counterPressing) {
+  const nearest = nearestPlayer(opponents, carrier);
+  if (!nearest) return 0;
+  const d = distance(nearest, carrier);
+  const base = clamp(1 - d / 190, 0, 1);
+  return clamp(base * (counterPressing ? 1.18 : 1), 0, 1);
+}
+
+// --- Overlapping runs --------------------------------------------------------
+// When a wide team-mate has the ball in the final third, the full-back
+// on that side sprints beyond him toward the byline: the overlap turns
+// a safe wide pass into a two-against-one and a cutback chance.
+
+export function overlapTarget(p, carrier, attackDir) {
+  if (!carrier || carrier.team !== p.team) return null;
+  if (p.role !== 'DF') return null;
+  const midY = (PITCH.top + PITCH.bottom) / 2;
+  const sameSide = Math.sign(p.homeY - midY) === Math.sign(carrier.y - midY) || Math.abs(carrier.y - midY) < 70;
+  if (!sameSide) return null;
   const goal = goalPoint(attackDir);
-  const midY = (PITCH.top + PITCH.bottom) / 2;
-  // Aim just beyond the penalty spot, bending away from the near post.
+  const carrierProgress = (carrier.x - (attackDir > 0 ? PITCH.left : PITCH.right)) * attackDir;
+  const pitchLength = PITCH.right - PITCH.left;
+  if (carrierProgress < pitchLength * 0.52) return null; // only once the attack is set
+  const beyond = carrier.x + attackDir * 150;
   return {
-    x: goal.x - attackDir * (PITCH.spotDistance + 14),
-    y: midY + (fromTop ? 26 : -26),
-  };
-}
-
-export function cornerAttackSpots(attackDir, fromTop) {
-  const goal = goalPoint(attackDir);
-  const midY = (PITCH.top + PITCH.bottom) / 2;
-  const nearSign = fromTop ? -1 : 1;
-  return [
-    { role: 'near-post', x: goal.x - attackDir * 34, y: midY + nearSign * (PITCH.goalHalfWidth - 10) },
-    { role: 'penalty-spot', x: goal.x - attackDir * PITCH.spotDistance, y: midY },
-    { role: 'far-post', x: goal.x - attackDir * 44, y: midY - nearSign * (PITCH.goalHalfWidth + 16) },
-    { role: 'edge', x: goal.x - attackDir * (PITCH.boxDepth + 26), y: midY },
-  ];
-}
-
-// How likely the attacker wins the header: skill and a free run beat a
-// tight marker; a defender goalside and close usually clears it.
-export function headerChance(attacker, markerDist) {
-  const base = 0.26 + attacker.skill * 0.3;
-  const marking = clamp((markerDist - 18) / 110, -0.2, 0.22);
-  return clamp(base + marking, 0.08, 0.85);
-}
-
-// Keeper positioning against a cross: shade the near post while the ball
-// is wide, then attack anything dropping inside the six-yard box.
-export function keeperCrossTarget(keeper, ball, attackDir, fromTop) {
-  const goal = ownGoalPoint(attackDir);
-  const midY = (PITCH.top + PITCH.bottom) / 2;
-  const nearSign = fromTop ? -1 : 1;
-  const ballDist = distance(ball, goal);
-  if (ballDist < PITCH.sixDepth + 40 && Math.abs(ball.y - midY) < PITCH.sixHalfWidth) {
-    // Come and claim it.
-    return { x: ball.x, y: ball.y, claim: true };
-  }
-  return {
-    x: goal.x + (attackDir > 0 ? 14 : -14),
-    y: clamp(midY + nearSign * (PITCH.goalHalfWidth * 0.55), midY - PITCH.goalHalfWidth, midY + PITCH.goalHalfWidth),
-    claim: false,
+    x: clamp(beyond, PITCH.left + 12, PITCH.right - 12),
+    y: clamp(carrier.y + Math.sign(p.homeY - midY || 1) * 96, PITCH.top + 14, PITCH.bottom - 14),
+    goalX: goal.x,
   };
 }

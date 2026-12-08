@@ -5,7 +5,7 @@
 import { PITCH, TEAMS, VIEW } from './config.js';
 import { BALL_RADIUS, ballSpeed } from './ball.js';
 import { PLAYER_RADIUS } from './players.js';
-import { bestTwoPassTargets, goalPoint, pressingJobs } from './ai.js';
+import { staminaColour } from './stamina.js';
 
 export function drawBackdrop(ctx, state) {
   const sky = ctx.createLinearGradient(0, 0, 0, 190);
@@ -67,16 +67,19 @@ function drawStand(ctx, state) {
   ctx.fillRect(0, top, VIEW.width, bottom - top);
   ctx.fillStyle = '#1b2438';
   ctx.fillRect(0, top, VIEW.width, 8);
-  // Rows of supporters; they bounce harder after a goal.
+  // Rows of supporters; they bounce harder after a goal, and a goal
+  // sends a Mexican wave rolling around the stand.
   const excitement = state.phase === 'goal' ? 5 : 1.6;
+  const wave = state.crowdWave > 0 ? Math.min(1, state.crowdWave) : 0;
   for (let row = 0; row < 4; row++) {
     const y = top + 16 + row * 11;
     for (let x = 8; x < VIEW.width; x += 13) {
       const seed = (x * 7 + row * 131) % CROWD_COLORS.length;
       const bounce = Math.sin(state.time * 3 + x * 0.11 + row) * excitement;
+      const waveLift = wave * Math.max(0, Math.sin(state.time * 5.2 - x * 0.016 + row * 0.4)) * 7;
       ctx.fillStyle = CROWD_COLORS[seed];
       ctx.beginPath();
-      ctx.arc(x, y + bounce * 0.4, 3.4, 0, Math.PI * 2);
+      ctx.arc(x, y + bounce * 0.4 - waveLift, 3.4, 0, Math.PI * 2);
       ctx.fill();
     }
   }
@@ -98,9 +101,24 @@ function drawStand(ctx, state) {
     ctx.closePath();
     ctx.fill();
   }
-  // Advertising boards between stand and pitch.
-  ctx.fillStyle = '#f5f1e6';
-  ctx.fillRect(0, bottom, VIEW.width, 6);
+}
+
+const BOARD_WORDS = [
+  ['SUMMIT SUNDAY', '#d7263d'], ['ALPINE AIR', '#2456c8'], ['PEAK COLA', '#0d1526'],
+  ['VALLEY RAIL', '#39c2a5'], ['SUMMIT CUP', '#f2c14e'], ['NORTH FACE INN', '#7a4a21'],
+];
+
+function drawAdBoards(ctx, y) {
+  const segW = VIEW.width / BOARD_WORDS.length;
+  ctx.textAlign = 'center';
+  BOARD_WORDS.forEach(([word, colour], i) => {
+    ctx.fillStyle = colour;
+    ctx.fillRect(i * segW, y, segW, 14);
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '900 9.5px system-ui, sans-serif';
+    ctx.fillText(word, i * segW + segW / 2, y + 10.5);
+  });
+  ctx.textAlign = 'left';
 }
 
 function drawFloodlights(ctx) {
@@ -120,7 +138,7 @@ function drawFloodlights(ctx) {
   }
 }
 
-export function drawPitch(ctx) {
+export function drawPitch(ctx, state = null) {
   const { left, right, top, bottom } = PITCH;
   // Mown stripes.
   const stripes = 12;
@@ -151,8 +169,13 @@ export function drawPitch(ctx) {
 
   drawBox(ctx, left, 1, midY);
   drawBox(ctx, right, -1, midY);
-  drawGoal(ctx, left, -1, midY);
-  drawGoal(ctx, right, 1, midY);
+  const ripple = state && state.netRipple && state.netRipple.timer > 0 ? state.netRipple : null;
+  drawGoal(ctx, left, -1, midY, ripple && ripple.side < 0 ? ripple.timer : 0);
+  drawGoal(ctx, right, 1, midY, ripple && ripple.side > 0 ? ripple.timer : 0);
+
+  // Near-side advertising boards along the apron, the way a televised
+  // ground carries its sponsors into every wide shot.
+  drawAdBoards(ctx, bottom + 8);
 
   // Corner arcs.
   for (const [cx, cy, a0] of [[left, top, 0], [right, top, Math.PI / 2], [right, bottom, Math.PI], [left, bottom, -Math.PI / 2]]) {
@@ -187,17 +210,20 @@ function drawBox(ctx, goalX, inward, midY) {
   ctx.stroke();
 }
 
-function drawGoal(ctx, goalX, outward, midY) {
+function drawGoal(ctx, goalX, outward, midY, rippleTimer = 0) {
   const x0 = outward > 0 ? goalX : goalX - PITCH.goalDepth;
+  // A goal makes the net bulge and settle: the back of the net pushes
+  // out with a decaying ripple while the scorer wheels away.
+  const bulge = rippleTimer > 0 ? Math.sin(Math.min(1, rippleTimer / 1.4) * Math.PI) * 9 : 0;
   ctx.fillStyle = 'rgba(255,255,255,0.16)';
-  ctx.fillRect(x0, midY - PITCH.goalHalfWidth, PITCH.goalDepth, PITCH.goalHalfWidth * 2);
+  ctx.fillRect(x0, midY - PITCH.goalHalfWidth, PITCH.goalDepth + bulge * outward * 0.4, PITCH.goalHalfWidth * 2);
   ctx.strokeStyle = 'rgba(255,255,255,0.55)';
   ctx.lineWidth = 1;
   for (let i = 1; i < 4; i++) {
-    const gx = x0 + (PITCH.goalDepth / 4) * i;
+    const gx = x0 + (PITCH.goalDepth / 4) * i + bulge * outward * (i / 4);
     ctx.beginPath();
     ctx.moveTo(gx, midY - PITCH.goalHalfWidth);
-    ctx.lineTo(gx, midY + PITCH.goalHalfWidth);
+    ctx.quadraticCurveTo(gx + bulge * outward * 0.6, midY, gx, midY + PITCH.goalHalfWidth);
     ctx.stroke();
   }
   for (let i = 1; i < 7; i++) {
@@ -250,7 +276,7 @@ export function drawBall(ctx, ball) {
   ctx.beginPath();
   ctx.ellipse(ball.x + lift * 0.4, ball.y + 6, BALL_RADIUS * (1 - ball.height * 0.25), BALL_RADIUS * 0.42, 0, 0, Math.PI * 2);
   ctx.fill();
-  const r = BALL_RADIUS * 1.3 * (1 + ball.height * 0.22);
+  const r = BALL_RADIUS * 1.42 * (1 + ball.height * 0.22);
   // Glow ring so the ball never gets lost against the kits.
   ctx.strokeStyle = 'rgba(255,228,94,0.85)';
   ctx.lineWidth = 2.5;
@@ -284,10 +310,13 @@ export function drawPlayer(ctx, p, isActive, hasBall, state = null) {
   const stride = running ? Math.sin(p.runPhase) * 5 : 0;
   const dive = p.diveTimer > 0 ? (p.diveDir || 1) * 16 : 0;
   const celebrateLift = p.celebrate > 0 ? Math.abs(Math.sin(p.celebrate * 7)) * 7 : 0;
+  // A header jump: the body leaves the ground and the arms reach up.
+  const jumpLift = p.jump > 0 ? Math.sin(Math.min(1, p.jump / 0.55) * Math.PI) * 11 : 0;
+  const sliding = p.kneeSlide > 0;
   const x = p.x;
-  const y = p.y - celebrateLift;
+  const y = p.y - celebrateLift - jumpLift + (sliding ? 7 : 0);
   const shooting = hasBall && state && state.shotCharge > 0.05;
-  const SCALE = 1.42;
+  const SCALE = 1.52;
 
   // Shadow.
   ctx.fillStyle = 'rgba(0,0,0,0.3)';
@@ -336,12 +365,24 @@ export function drawPlayer(ctx, p, isActive, hasBall, state = null) {
     ctx.translate(-x, -(y + 8));
   }
 
-  // Legs and socks. A charged shot winds the striking leg back.
+  // Legs and socks. A charged shot winds the striking leg back; a
+  // knee-slide trails both legs behind; a jump tucks them under.
   ctx.strokeStyle = team.socks;
   ctx.lineWidth = 4.5;
   ctx.lineCap = 'round';
   ctx.beginPath();
-  if (shooting) {
+  if (sliding) {
+    const back = Math.cos(p.facing) >= 0 ? -1 : 1;
+    ctx.moveTo(x - 4, y + 6);
+    ctx.lineTo(x - 4 + back * 15, y + 12);
+    ctx.moveTo(x + 4, y + 6);
+    ctx.lineTo(x + 4 + back * 17, y + 9);
+  } else if (p.jump > 0) {
+    ctx.moveTo(x - 4, y + 6);
+    ctx.lineTo(x - 7, y + 12);
+    ctx.moveTo(x + 4, y + 6);
+    ctx.lineTo(x + 7, y + 12);
+  } else if (shooting) {
     const back = Math.cos(p.facing) >= 0 ? -1 : 1;
     ctx.moveTo(x - 4, y + 6);
     ctx.lineTo(x - 6, y + PLAYER_RADIUS + 3);
@@ -361,13 +402,35 @@ export function drawPlayer(ctx, p, isActive, hasBall, state = null) {
   roundRect(ctx, x - 8, y + 1, 16, 8, 3);
   ctx.fill();
 
-  // Shirt with a darker side panel and the squad number.
+  // Shirt with the club's mark and the squad number: Summit wear a
+  // white sash across the red, Valley a white chest band on the blue,
+  // so the kits tell apart even shrunk to a thumbnail.
   ctx.fillStyle = shirt;
   roundRect(ctx, x - 10, y - 13, 20, 16, 6);
   ctx.fill();
   ctx.fillStyle = shirtDark;
   roundRect(ctx, x + 3, y - 13, 7, 16, 4);
   ctx.fill();
+  if (p.role !== 'GK') {
+    ctx.save();
+    roundRect(ctx, x - 10, y - 13, 20, 16, 6);
+    ctx.clip();
+    ctx.fillStyle = '#f5f1e6';
+    if (p.team === 0) {
+      // Diagonal sash, shoulder to hip.
+      ctx.beginPath();
+      ctx.moveTo(x - 12, y - 8);
+      ctx.lineTo(x + 12, y + 6);
+      ctx.lineTo(x + 12, y + 1);
+      ctx.lineTo(x - 12, y - 13);
+      ctx.closePath();
+      ctx.fill();
+    } else {
+      // Chest band.
+      ctx.fillRect(x - 11, y - 6, 22, 4.5);
+    }
+    ctx.restore();
+  }
   ctx.fillStyle = '#ffffff';
   ctx.font = 'bold 10px system-ui, sans-serif';
   ctx.textAlign = 'center';
@@ -377,7 +440,19 @@ export function drawPlayer(ctx, p, isActive, hasBall, state = null) {
   ctx.strokeStyle = shirtDark;
   ctx.lineWidth = 4;
   ctx.beginPath();
-  if (p.celebrate > 0) {
+  if (sliding) {
+    // Arms thrown wide to the crowd.
+    ctx.moveTo(x - 9, y - 9);
+    ctx.lineTo(x - 17, y - 16);
+    ctx.moveTo(x + 9, y - 9);
+    ctx.lineTo(x + 17, y - 16);
+  } else if (p.jump > 0) {
+    // Reaching for the header.
+    ctx.moveTo(x - 9, y - 9);
+    ctx.lineTo(x - 12, y - 19);
+    ctx.moveTo(x + 9, y - 9);
+    ctx.lineTo(x + 12, y - 19);
+  } else if (p.celebrate > 0) {
     ctx.moveTo(x - 9, y - 9);
     ctx.lineTo(x - 15, y - 20);
     ctx.moveTo(x + 9, y - 9);
@@ -418,188 +493,15 @@ export function drawPlayer(ctx, p, isActive, hasBall, state = null) {
     ctx.fillText(label, x, y - 42);
   }
 
-  // Stamina bar, labelled for the carrier so the sprint cost reads.
+  // Stamina bar under every player, slim and broadcast-quiet: green
+  // while fresh, amber then orange as the legs go. The detail lives
+  // in the player card, not as a tag over the play.
   const bw = 38;
   const by = p.y + PLAYER_RADIUS + 14;
   ctx.fillStyle = 'rgba(0,0,0,0.55)';
   ctx.fillRect(x - bw / 2 - 1, by - 1, bw + 2, 7);
-  ctx.fillStyle = p.stamina > 0.35 ? '#7ee787' : '#ffb454';
+  ctx.fillStyle = staminaColour(p);
   ctx.fillRect(x - bw / 2, by, bw * p.stamina, 5);
-  if (hasBall || isActive) {
-    ctx.font = 'bold 9.5px system-ui, sans-serif';
-    ctx.textAlign = 'center';
-    ctx.fillStyle = 'rgba(10,18,34,0.85)';
-    const label = `STAMINA ${Math.round(p.stamina * 100)}%`;
-    const w = ctx.measureText(label).width + 8;
-    roundRect(ctx, x - w / 2, by + 7, w, 13, 4);
-    ctx.fill();
-    ctx.fillStyle = '#ffffff';
-    ctx.fillText(label, x, by + 17);
-  }
-}
-
-// Broadcast tactical overlay: the decision on the ball, drawn. A charged
-// shot shows its trajectory to the far post; the carrier's pass and
-// through-ball lanes are arrowed; the pressing hunter and screening
-// defender are marked; a corner shows its three attacking zones and the
-// cross arc. This is the same logic the AI plays by, made visible.
-export function drawTacticalOverlay(ctx, state) {
-  const ball = state.ball;
-  const carrier = ball.owner;
-
-  if (state.corner) {
-    drawCornerOverlay(ctx, state);
-  }
-
-  if (carrier && state.phase === 'play') {
-    const dir = state.attackDir[carrier.team];
-    const goal = goalPoint(dir);
-    // Pass lanes.
-    const lanes = bestTwoPassTargets(carrier, state.teams[carrier.team], state.teams[1 - carrier.team], dir);
-    for (const lane of lanes) {
-      drawLaneArrow(ctx, ball.x, ball.y, lane.target.x, lane.target.y, lane.through ? '#ffe45e' : 'rgba(255,255,255,0.85)', lane.through ? 'THROUGH' : 'PASS');
-      ctx.strokeStyle = lane.through ? '#ffe45e' : 'rgba(255,255,255,0.7)';
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.arc(lane.mate.x, lane.mate.y + PLAYER_RADIUS + 5, PLAYER_RADIUS + 7, 0, Math.PI * 2);
-      ctx.stroke();
-    }
-    // Pressing jobs of the defending team.
-    const { hunter, screen } = pressingJobs(state.teams[1 - carrier.team], ball, state.attackDir[1 - carrier.team]);
-    if (hunter) drawPressMark(ctx, hunter, carrier, 'PRESS');
-    if (screen) drawPressMark(ctx, screen, carrier, 'SCREEN');
-    // Shot trajectory while charging.
-    if (state.shotCharge > 0.05) {
-      const farPostY = goal.y + (carrier.y < goal.y ? PITCH.goalHalfWidth - 8 : -PITCH.goalHalfWidth + 8);
-      drawShotArc(ctx, ball.x, ball.y, goal.x, farPostY, state.shotCharge);
-    }
-  } else if (!carrier && ball.cornerLive && state.corner) {
-    // handled by corner overlay
-  }
-}
-
-function drawLaneArrow(ctx, x0, y0, x1, y1, color, label) {
-  ctx.save();
-  ctx.strokeStyle = color;
-  ctx.lineWidth = 3;
-  ctx.setLineDash([9, 6]);
-  ctx.beginPath();
-  ctx.moveTo(x0, y0);
-  ctx.lineTo(x1, y1);
-  ctx.stroke();
-  ctx.setLineDash([]);
-  const a = Math.atan2(y1 - y0, x1 - x0);
-  ctx.fillStyle = color;
-  ctx.beginPath();
-  ctx.moveTo(x1, y1);
-  ctx.lineTo(x1 - Math.cos(a - 0.42) * 16, y1 - Math.sin(a - 0.42) * 16);
-  ctx.lineTo(x1 - Math.cos(a + 0.42) * 16, y1 - Math.sin(a + 0.42) * 16);
-  ctx.closePath();
-  ctx.fill();
-  const a2 = Math.atan2(y1 - y0, x1 - x0);
-  const mx = (x0 + x1) / 2 - Math.sin(a2) * 18;
-  const my = (y0 + y1) / 2 + Math.cos(a2) * 18 - 6;
-  ctx.font = 'bold 10.5px system-ui, sans-serif';
-  ctx.textAlign = 'center';
-  const w = ctx.measureText(label).width + 10;
-  ctx.fillStyle = 'rgba(10,18,34,0.85)';
-  roundRect(ctx, mx - w / 2, my - 10, w, 15, 4);
-  ctx.fill();
-  ctx.fillStyle = '#ffffff';
-  ctx.fillText(label, mx, my + 1);
-  ctx.restore();
-}
-
-function drawShotArc(ctx, x0, y0, x1, y1, charge) {
-  ctx.save();
-  ctx.strokeStyle = '#ff5a3c';
-  ctx.lineWidth = 3.5;
-  ctx.setLineDash([4, 7]);
-  ctx.beginPath();
-  const mx = (x0 + x1) / 2;
-  const my = (y0 + y1) / 2 - 26 - charge * 30;
-  ctx.moveTo(x0, y0);
-  ctx.quadraticCurveTo(mx, my, x1, y1);
-  ctx.stroke();
-  ctx.setLineDash([]);
-  ctx.strokeStyle = '#ffe45e';
-  ctx.lineWidth = 3;
-  ctx.beginPath();
-  ctx.arc(x1, y1, 12, 0, Math.PI * 2);
-  ctx.stroke();
-  ctx.beginPath();
-  ctx.moveTo(x1 - 17, y1);
-  ctx.lineTo(x1 + 17, y1);
-  ctx.moveTo(x1, y1 - 17);
-  ctx.lineTo(x1, y1 + 17);
-  ctx.stroke();
-  ctx.restore();
-}
-
-function drawPressMark(ctx, p, carrier, label) {
-  ctx.save();
-  ctx.strokeStyle = 'rgba(255,90,60,0.75)';
-  ctx.lineWidth = 2.5;
-  ctx.setLineDash([5, 5]);
-  ctx.beginPath();
-  ctx.moveTo(p.x, p.y);
-  ctx.lineTo(carrier.x, carrier.y);
-  ctx.stroke();
-  ctx.setLineDash([]);
-  // Chevron over the presser.
-  ctx.fillStyle = '#ff5a3c';
-  ctx.beginPath();
-  ctx.moveTo(p.x, p.y - 52);
-  ctx.lineTo(p.x - 9, p.y - 64);
-  ctx.lineTo(p.x + 9, p.y - 64);
-  ctx.closePath();
-  ctx.fill();
-  ctx.font = 'bold 9.5px system-ui, sans-serif';
-  ctx.textAlign = 'center';
-  const w = ctx.measureText(label).width + 8;
-  ctx.fillStyle = 'rgba(10,18,34,0.85)';
-  roundRect(ctx, p.x - w / 2, p.y - 80, w, 13, 4);
-  ctx.fill();
-  ctx.fillStyle = '#ffffff';
-  ctx.fillText(label, p.x, p.y - 70);
-  ctx.restore();
-}
-
-function drawCornerOverlay(ctx, state) {
-  const c = state.corner;
-  ctx.save();
-  for (const a of c.assignments) {
-    ctx.strokeStyle = 'rgba(255,228,94,0.9)';
-    ctx.lineWidth = 2.5;
-    ctx.beginPath();
-    ctx.arc(a.spot.x, a.spot.y, 20, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.font = 'bold 9px system-ui, sans-serif';
-    ctx.textAlign = 'center';
-    ctx.fillStyle = 'rgba(10,18,34,0.85)';
-    const label = a.spot.role.toUpperCase().replace('-', ' ');
-    const w = ctx.measureText(label).width + 8;
-    roundRect(ctx, a.spot.x - w / 2, a.spot.y - 34, w, 13, 4);
-    ctx.fill();
-    ctx.fillStyle = '#ffffff';
-    ctx.fillText(label, a.spot.x, a.spot.y - 24);
-  }
-  // Cross arc from the flag to the landing corridor.
-  ctx.strokeStyle = '#ffe45e';
-  ctx.lineWidth = 3;
-  ctx.setLineDash([4, 7]);
-  ctx.beginPath();
-  ctx.moveTo(state.ball.x, state.ball.y);
-  const mx = (state.ball.x + c.landing.x) / 2;
-  const my = (state.ball.y + c.landing.y) / 2 - 40;
-  ctx.quadraticCurveTo(mx, my, c.landing.x, c.landing.y);
-  ctx.stroke();
-  ctx.setLineDash([]);
-  ctx.strokeStyle = '#ff5a3c';
-  ctx.beginPath();
-  ctx.arc(c.landing.x, c.landing.y, 14, 0, Math.PI * 2);
-  ctx.stroke();
-  ctx.restore();
 }
 
 export function drawConfetti(ctx, state) {
